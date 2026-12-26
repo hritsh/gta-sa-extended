@@ -345,7 +345,13 @@ API("kernel32", GetTimeZoneInformation, 1) { memset(rt.g.ptr(rt.arg(0)), 0, 172)
 API("kernel32", Sleep, 1) {
   uint32_t ms = rt.arg(0);
   if (rt.cur->timed_out) { rt.cur->timed_out = false; return 0; }
-  if (ms == 0) { rt.yield(); return 0; }
+  if (ms == 0) {
+    // Background plugin polling loops (e.g. modloader/PECore) calling Sleep(0) in Saif's single-threaded cooperative
+    // scheduler would otherwise spin millions of times during loading; throttle non-main Sleep(0) to 1 ms.
+    if (rt.cur->id != 1000) { rt.block_until([] { return false; }, 1); return 0; }
+    rt.yield();
+    return 0;
+  }
   // The streaming sync loop (CdStreamSync-style poll at 0x4eeeb1, `while (busy) Sleep(1)`) would cost >=1 ms per poll here; the streaming thread
   // runs in the same cooperative scheduler, so yielding gets it the CPU right away (spawning on SA-MP servers spent ~2 s in ~5000 such polls).
   { static const bool dbg = getenv("GTA_SLEEP_LOG") != nullptr; if (dbg && rt.cur->id == 1000) fprintf(stderr, "[sleep-main] %u from 0x%08x\n", ms, rt.g.at<uint32_t>(rt.cpu().esp())); }

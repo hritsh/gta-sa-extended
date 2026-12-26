@@ -88,16 +88,22 @@ void apply_guest_patches(Runtime& rt) {
   }
   if (!getenv("GTA_NO_INTRINSICS")) {
     static const uint8_t cmp_fn[] = {0x55, 0x8b, 0xec, 0x57, 0x56, 0x53, 0x8b, 0x75, 0x0c, 0x8b, 0x7d, 0x08, 0xb0, 0xff};   // push ebp; mov ebp,esp; push edi/esi/ebx; mov esi,[ebp+c]; mov edi,[ebp+8]; mov al,ff
-    uint8_t* m = rt.g.ptr(0x82abc0);
-    if (!memcmp(m, cmp_fn, sizeof cmp_fn)) {
+    uint32_t cmp_va = 0;
+    for (uint32_t cand : {0x82abc0u, 0x82ac00u}) {   // v1.0 US (0x82abc0) and v1.0 EU (0x82ac00)
+      if (!memcmp(rt.g.ptr(cand), cmp_fn, sizeof cmp_fn)) { cmp_va = cand; break; }
+    }
+    if (cmp_va) {
+      uint8_t* m = rt.g.ptr(cmp_va);
       uint32_t t = rt.make_thunk("saif", "StrICmp");
-      m[0] = 0xe9; uint32_t rel = t - (0x82abc0 + 5); memcpy(m + 1, &rel, 4);
+      m[0] = 0xe9; uint32_t rel = t - (cmp_va + 5); memcpy(m + 1, &rel, 4);
+      if (cmp_va != 0x82abc0u) fprintf(stderr, "[patch] stricmp intrinsic applied at v1.0 EU address 0x%x\n", cmp_va);
     } else fprintf(stderr, "[patch] stricmp intrinsic: bytes differ, not applied\n");
   }
-  if (!getenv("GTA_NO_INTRINSICS")) {
+  if (!getenv("GTA_NO_INTRINSICS") && !getenv("SAIF_ALLOW_ALL_MODS")) {
     // The first 5 bytes at 0x4d3940 (jmp 4017fa, a trampoline) must stay intact: a stub at 0x156f044 reads the dword at
     // 0x4d3940 to compute a return target (searchlight creation, 0x493420), so patching there sent "Reuniting the Families" to 0xc03f4000.
     // Hook the real body at 0x4d3945 instead (the trampoline enters it with a normal stack).
+    // Disabled under SAIF_ALLOW_ALL_MODS because Fastman92 Limit Adjuster relocates CAnimManager::ms_aAnimBlocks.
     static const uint8_t blk_fn[] = {0x53, 0x56, 0x33, 0xf6, 0x85, 0xc0, 0x57, 0x7e, 0x24};   // push ebx; push esi; xor esi,esi; test eax,eax; push edi; jle
     uint8_t* m = rt.g.ptr(0x4d3945);
     if (!memcmp(m, blk_fn, sizeof blk_fn)) {
