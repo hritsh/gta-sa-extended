@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include <map>
+#include <unordered_map>
 #include <set>
 #include "bass_stream.h"
 #include "jit.h"
@@ -398,4 +399,156 @@ API("advapi32", CryptImportKey, 6) { uint32_t h = g_crypt_next += 4; rt.g.at<uin
 API("advapi32", CryptDestroyKey, 1) { return 1; });
 API("advapi32", CryptVerifySignatureA, 6) { return 1; });
 API("advapi32", CryptDestroyHash, 1) { hashes().erase(rt.arg(0)); return 1; });
+
+// ---- Win7+ Threadpool & Synchronization APIs (PECore GPS std::async / MSVC ConcRT / discord-rpc) ----
+namespace {
+struct TpWorkObj {
+  uint32_t fn = 0;
+  uint32_t ctx = 0;
+  int active = 0;
+  bool closed = false;
+};
+static std::unordered_map<uint32_t, TpWorkObj> g_tp_works;
+static uint32_t g_tp_next_id = 0x5c000001u;
+static uint32_t g_tp_tramp = 0;
+
+static uint32_t ensure_tp_trampoline(Runtime& rt) {
+  if (g_tp_tramp) return g_tp_tramp;
+  uint32_t done_thunk = rt.make_thunk("saif_pe", "TpWorkDone");
+  g_tp_tramp = rt.g.virtual_alloc(0, 0x1000);
+  uint8_t* p = rt.g.ptr(g_tp_tramp);
+  // [esp+0]=kThreadExitThunk, [esp+4]=rec {fn, ctx, work_id, is_simple}
+  uint8_t code[] = {
+    0x8b, 0x44, 0x24, 0x04,       // mov eax, [esp+4]
+    0x56,                         // push esi
+    0x8b, 0xf0,                   // mov esi, eax
+    0x83, 0x7e, 0x0c, 0x00,       // cmp dword [esi+12], 0
+    0x75, 0x0c,                   // jne +12 (simple)
+    0xff, 0x76, 0x08,             // push dword [esi+8] (PTP_WORK)
+    0xff, 0x76, 0x04,             // push dword [esi+4] (Context)
+    0x6a, 0x01,                   // push 1 (PTP_CALLBACK_INSTANCE)
+    0xff, 0x16,                   // call dword [esi+0]
+    0xeb, 0x07,                   // jmp +7 (done)
+    // simple:
+    0xff, 0x76, 0x04,             // push dword [esi+4] (Context)
+    0x6a, 0x01,                   // push 1 (PTP_CALLBACK_INSTANCE)
+    0xff, 0x16,                   // call dword [esi+0]
+    // done:
+    0x56,                         // push esi (rec)
+    0xe8, 0, 0, 0, 0,             // call done_thunk
+    0x5e,                         // pop esi
+    0x31, 0xc0,                   // xor eax, eax
+    0xc2, 0x04, 0x00,             // ret 4
+  };
+  constexpr size_t kCallOff = 33;
+  uint32_t call_next = g_tp_tramp + kCallOff + 5;
+  int32_t rel = int32_t(done_thunk - call_next);
+  memcpy(code + kCallOff + 1, &rel, 4);
+  memcpy(p, code, sizeof code);
+  return g_tp_tramp;
+}
+}  // namespace
+
+API("saif_pe", TpWorkDone, 1) {
+  uint32_t rec = rt.arg(0);
+  if (rec >= 0x10000) {
+    uint32_t wid = rt.g.at<uint32_t>(rec + 8);
+    auto it = g_tp_works.find(wid);
+    if (it != g_tp_works.end()) {
+      if (it->second.active > 0) it->second.active--;
+      if (it->second.closed && it->second.active == 0) g_tp_works.erase(it);
+    }
+    rt.g.heap_free(rec);
+  }
+  return 0;
+});
+
+API("kernel32", CreateThreadpoolWork, 3) {
+  uint32_t fn = rt.arg(0), ctx = rt.arg(1);
+  if (!fn) return 0;
+  uint32_t id = g_tp_next_id++;
+  g_tp_works[id] = {fn, ctx, 0, false};
+  return id;
+});
+
+API("kernel32", SubmitThreadpoolWork, 1) {
+  uint32_t id = rt.arg(0);
+  auto it = g_tp_works.find(id);
+  if (it == g_tp_works.end()) return 0;
+  uint32_t tramp = ensure_tp_trampoline(rt);
+  uint32_t rec = rt.g.heap_alloc(16, true);
+  rt.g.at<uint32_t>(rec + 0) = it->second.fn;
+  rt.g.at<uint32_t>(rec + 4) = it->second.ctx;
+  rt.g.at<uint32_t>(rec + 8) = id;
+  rt.g.at<uint32_t>(rec + 12) = 0;
+  it->second.active++;
+  rt.new_thread(tramp, rec, 1u << 20, false);
+  return 0;
+});
+
+API("kernel32", WaitForThreadpoolWorkCallbacks, 2) {
+  uint32_t id = rt.arg(0);
+  auto it = g_tp_works.find(id);
+  if (it == g_tp_works.end() || it->second.active == 0) return 0;
+  rt.block_until([id] {
+    auto f = g_tp_works.find(id);
+    return f == g_tp_works.end() || f->second.active == 0;
+  });
+  return 0;
+});
+
+API("kernel32", CloseThreadpoolWork, 1) {
+  uint32_t id = rt.arg(0);
+  auto it = g_tp_works.find(id);
+  if (it != g_tp_works.end()) {
+    it->second.closed = true;
+    if (it->second.active == 0) g_tp_works.erase(it);
+  }
+  return 0;
+});
+
+API("kernel32", TrySubmitThreadpoolCallback, 3) {
+  uint32_t fn = rt.arg(0), ctx = rt.arg(1);
+  if (!fn) return 0;
+  uint32_t tramp = ensure_tp_trampoline(rt);
+  uint32_t rec = rt.g.heap_alloc(16, true);
+  rt.g.at<uint32_t>(rec + 0) = fn;
+  rt.g.at<uint32_t>(rec + 4) = ctx;
+  rt.g.at<uint32_t>(rec + 8) = 0;
+  rt.g.at<uint32_t>(rec + 12) = 1;
+  rt.new_thread(tramp, rec, 1u << 20, false);
+  return 1;
+});
+
+API("kernel32", CallbackMayRunLong, 1) { return 1; });
+API("kernel32", FlushProcessWriteBuffers, 0) { return 0; });
+API("kernel32", GetCurrentProcessorNumber, 0) { return 0; });
+API("kernel32", FreeLibraryWhenCallbackReturns, 2) { return 0; });
+
+API("kernel32", CreateEventExW, 4) {
+  uint32_t flags = rt.arg(2);
+  KObj o;
+  o.type = KObj::Event;
+  o.manual = (flags & 1) != 0;
+  o.signaled = (flags & 2) != 0;
+  return w32().new_handle(o);
+});
+API("kernel32", CreateSemaphoreExW, 6) {
+  KObj o;
+  o.type = KObj::Semaphore;
+  o.count = int32_t(rt.arg(1));
+  o.max = int32_t(rt.arg(2));
+  return w32().new_handle(o);
+});
+
+API("kernel32", CreateThreadpoolTimer, 3) { return g_tp_next_id++; });
+API("kernel32", SetThreadpoolTimer, 4) { return 0; });
+API("kernel32", WaitForThreadpoolTimerCallbacks, 2) { return 0; });
+API("kernel32", CloseThreadpoolTimer, 1) { return 0; });
+API("kernel32", CreateThreadpoolWait, 3) { return g_tp_next_id++; });
+API("kernel32", SetThreadpoolWait, 3) { return 0; });
+API("kernel32", WaitForThreadpoolWaitCallbacks, 2) { return 0; });
+API("kernel32", CloseThreadpoolWait, 1) { return 0; });
+
+
 }  // namespace gta
