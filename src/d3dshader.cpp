@@ -58,6 +58,7 @@ static bool op_info(uint32_t op, Op& o) {
     case 27: case 41: case 45: o = {0, 2}; return true;                      // loop ifc breakc
     case 38: case 40: o = {0, 1}; return true;                               // rep if
     case 39: case 29: case 42: case 43: case 44: o = {0, 0}; return true;    // endrep endloop else endif break
+    case 93: o = {1, 4}; return true;                                        // texldd
     case 95: o = {1, 2}; return true;                                        // texldl
     default: return false;
   }
@@ -274,6 +275,18 @@ struct Tx {
     if (!op_info(op, oi)) { snprintf(b, sizeof b, "unsupported opcode %u", op); err = b; return false; }
     Param d; std::string s[3];
     if (oi.nd) d = read_dst(next());
+    if (op == 93) {   // texldd dst, coord, sampler, ddx, ddy
+      std::string coord = src(next());
+      uint32_t st = next(); uint32_t sn = st & 0x7ff;
+      std::string ddx = src(next());
+      std::string ddy = src(next());
+      if (!(out.sampler_mask & (1u << sn))) { out.sampler_mask |= 1u << sn; out.sampler_type[sn] = 2; }
+      bool cube = out.sampler_type[sn] == 3;
+      if (cube) snprintf(b, sizeof b, "t%u.sample(s%u, (%s).xyz, gradientcube((%s).xyz, (%s).xyz))", sn, sn, coord.c_str(), ddx.c_str(), ddy.c_str());
+      else snprintf(b, sizeof b, "t%u.sample(s%u, (%s).xy, gradient2d((%s).xy, (%s).xy))", sn, sn, coord.c_str(), ddx.c_str(), ddy.c_str());
+      assign(d, b);
+      return true;
+    }
     if (op == 66 || op == 95) {   // texld dst, coord, sampler
       std::string coord = src(next());
       uint32_t st = next(); uint32_t sn = st & 0x7ff;
