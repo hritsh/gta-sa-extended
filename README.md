@@ -8,10 +8,13 @@
 
 Run vanilla GTA: San Andreas, enhanced vanilla with the five supported mods, and the 20-city Project Eagle v1.3 total conversion natively on macOS ARM64 & Apple Metal — no Wine, CrossOver, Rosetta, or VMs.
 
+[![Website: GitHub Pages](https://img.shields.io/badge/Website-hritsh.github.io%2Fsaif--project--eagle-f59e0b.svg)](https://hritsh.github.io/saif-project-eagle/)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
 [![macOS: Apple Silicon](https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-black.svg)](#requirements)
 [![Graphics: Apple Metal](https://img.shields.io/badge/Graphics-Apple%20Metal-orange.svg)](#architecture)
 [![Upstream Base: Saif v3.0.5](https://img.shields.io/badge/Upstream%20Base-Saif%20v3.0.5-brightgreen.svg)](https://github.com/saif-runtime/saif-runtime)
+
+**[⬇ Download &amp; Setup Website (hritsh.github.io/saif-project-eagle)](https://hritsh.github.io/saif-project-eagle/)** · **[Releases](https://github.com/hritsh/saif-project-eagle/releases)** · **[Engineering Notes](docs/ENGINEERING.md)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -143,6 +146,29 @@ For full technical implementation notes — including ARM64 JIT `PUSHAD`/`POPAD`
 - **BASS radio static log:** Menu startup logs one non-fatal `audio\pe\radio\static.mp3` unsupported URL message; world audio and SFX play normally.
 - **Experimental status & coverage:** Verified only on M1 Pro (16 GB, macOS 27.2.1) in short test sessions; long-play stability, full campaign/activity coverage, and other Apple Silicon models have not yet been validated.
 - **Ad-hoc signing:** Pre-release builds are ad-hoc signed with hardened runtime + `allow-jit` and require `xattr -dr com.apple.quarantine` on first run.
+
+---
+
+## Changelog
+
+<!-- CHANGELOG:START -->
+### `v3.0.5-eagle.1` (2026-12-26)
+**Added**
+- **Project Eagle v1.3 compatibility (opt-in):** Support for `gta_pe.exe` and its 21 singleplayer plugins (Fastman92 Limit Adjuster, `PECore.asi`, `CLEO 5`, `ModLoader`, Lua HUD, `ProperRadarSA`, etc.) behind an explicit opt-in toggle (`Allow unlisted plugins` / `--allow-all-mods`).
+- **Win32 Threadpool Work APIs:** Implemented `CreateThreadpoolWork`, `SubmitThreadpoolWork`, `WaitForThreadpoolWorkCallbacks`, `CloseThreadpoolWork`, `TrySubmitThreadpoolCallback`, `CreateEventExW`, and `CreateSemaphoreExW`, fixing the crash when right-clicking the Project Eagle map to calculate a GPS route.
+- **ARM64 JIT `PUSHAD` / `POPAD`:** Native ARM64 stack codegen for 32-bit `0x60`/`0x61`, cutting Project Eagle gameplay JIT fallbacks by 72% and lifting M1 Pro steady gameplay from ~62.6 to ~80–82 FPS.
+- **Metal `D3DSIO_TEXLDD` shader translation:** Implemented D3D9 Shader Model 3.0 opcode `93` (`gradient2d` / `gradientcube`), eliminating untranslated pixel shader warnings (`ps 551`, `ps 533`).
+- **Automatic profile & save isolation:** Project Eagle directories automatically use `~/Library/Application Support/saif-project-eagle/` while vanilla GTA:SA stays in `~/Library/Application Support/saif/`.
+- **Expanded guest heap & DLL loader compatibility:** Expanded overflow guest heap to 1.45 GB total, added UCRT forwarding, `ntdll!LdrRegisterDllNotification` dispatch, deferred post-CRT `DllMain` execution, GDI+ flat API stubs, and minimal PE headers for synthetic HLE module handles.
+- **Retro GTA-modding GitHub Pages site:** Added static portal at `https://hritsh.github.io/saif-project-eagle/` with direct release download, screenshot lightbox, setup guide, and auto-synced changelog.
+
+**Fixed**
+- **`Project2DFX 2026-12-12` (`III.VC.SA.LimitAdjuster.asi`) crash:** Updated `VirtualQuery` to report the unallocated VM arena tail as `MEM_FREE` so SafetyHook allocates trampolines on the first probe (submitted upstream as [saif-runtime#34](https://github.com/saif-runtime/saif-runtime/pull/34)).
+- **Startup loading stall:** Added a 1 ms cooperative-scheduler throttle for non-main-thread `Sleep(0)` polling loops, reducing startup `Sleep` calls from ~9.94M to ~11.4k.
+- **v1.0 EU `_stricmp` detection:** Extended `saif!StrICmp` intrinsic matching to cover both v1.0 US (`0x82abc0`) and v1.0 EU (`0x82ac00`).
+
+See the full history in [CHANGELOG.md](CHANGELOG.md).
+<!-- CHANGELOG:END -->
 
 ---
 

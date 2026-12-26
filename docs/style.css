@@ -1,0 +1,612 @@
+/* Saif Eagle — Classic 2005–2010 GTA Mod Portal Aesthetic (GTAGarage / GTAInside inspired) */
+:root {
+  --bg-asphalt: #0f1115;
+  --bg-shell: #15181e;
+  --bg-panel: #1b1f27;
+  --bg-panel-alt: #161920;
+  --bg-header-top: #2c313c;
+  --bg-header-bot: #1a1d24;
+  --border-dark: #090a0d;
+  --border-steel: #343a46;
+  --border-hi: #4b5363;
+  --sa-orange: #f59e0b;
+  --sa-orange-hi: #fbbf24;
+  --sa-orange-deep: #b45309;
+  --grove-green: #4ea832;
+  --grove-bright: #6ee755;
+  --vc-pink: #f472b6;
+  --vc-cyan: #38bdf8;
+  --warn-amber: #f59e0b;
+  --err-red: #ef4444;
+  --text-main: #e2e6ee;
+  --text-muted: #9aa3b2;
+  --text-dim: #737c8c;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  padding: 0 12px 36px;
+  background-color: var(--bg-asphalt);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.11), transparent 46%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 2px,
+      transparent 2px,
+      transparent 6px
+    );
+  color: var(--text-main);
+  font-family: Tahoma, Verdana, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+a {
+  color: var(--sa-orange-hi);
+  text-decoration: none;
+}
+a:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+code {
+  font-family: Menlo, Consolas, "SF Mono", monospace;
+  font-size: 12px;
+  background: #0d0f13;
+  color: #f8d486;
+  padding: 1px 5px;
+  border: 1px solid #2b303a;
+  border-radius: 2px;
+}
+
+/* Main centered portal frame */
+.portal-shell {
+  max-width: 1000px;
+  margin: 14px auto 0;
+  background: var(--bg-shell);
+  border: 1px solid var(--border-steel);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Top retro ticker bar */
+.top-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #101217 0%, #090b0e 100%);
+  border-bottom: 1px solid var(--border-steel);
+  padding: 5px 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.top-strip .dot {
+  color: var(--sa-orange);
+  margin: 0 5px;
+}
+.top-strip .status-pill {
+  color: var(--grove-bright);
+  font-weight: bold;
+}
+
+/* Classic GTA Mod Header Banner */
+.hero-banner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  background:
+    linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(244, 114, 182, 0.08) 52%, rgba(15, 17, 21, 0.92) 100%),
+    linear-gradient(180deg, #242933 0%, #14171d 100%);
+  border-bottom: 2px solid var(--sa-orange);
+}
+.hero-icon {
+  width: 78px;
+  height: 78px;
+  border: 2px solid var(--border-hi);
+  background: #0d0f13;
+  padding: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  flex-shrink: 0;
+}
+.hero-title-group {
+  flex: 1;
+  min-width: 240px;
+}
+.hero-kicker {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--vc-pink);
+  margin-bottom: 2px;
+}
+.hero-title {
+  margin: 0;
+  font-family: Impact, "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  font-size: 38px;
+  line-height: 1.02;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 2px 2px 0 #000, 0 0 18px rgba(245, 158, 11, 0.35);
+}
+.hero-title span {
+  color: var(--sa-orange-hi);
+}
+.hero-sub {
+  margin: 6px 0 10px;
+  color: #cfd5e0;
+  font-size: 13px;
+}
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.retro-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border: 1px solid #000;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.b-orange { background: linear-gradient(180deg, #d97706, #92400e); color: #fff; }
+.b-green  { background: linear-gradient(180deg, #3f8f29, #275d18); color: #fff; }
+.b-blue   { background: linear-gradient(180deg, #2563eb, #1d4ed8); color: #fff; }
+.b-dark   { background: linear-gradient(180deg, #374151, #1f2937); color: #e5e7eb; }
+
+/* Horizontal Classic Tab Navigation */
+.nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  background: linear-gradient(180deg, #2d323e 0%, #1c2028 100%);
+  border-bottom: 1px solid var(--border-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.nav-bar a {
+  padding: 9px 14px;
+  font-size: 11.5px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #dbe1ec;
+  border-right: 1px solid #12151b;
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05);
+  text-decoration: none;
+}
+.nav-bar a:hover {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  color: #0b0c0f;
+  text-decoration: none;
+}
+.nav-bar a.nav-dl {
+  margin-left: auto;
+  background: linear-gradient(180deg, #4ea832 0%, #2f6d1c 100%);
+  color: #fff;
+  border-left: 1px solid #12151b;
+  border-right: none;
+}
+.nav-bar a.nav-dl:hover {
+  background: linear-gradient(180deg, #62c444 0%, #3b8524 100%);
+  color: #fff;
+}
+
+/* Two-column GTAGarage / GTAInside layout */
+.portal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  gap: 14px;
+  padding: 14px;
+  align-items: start;
+}
+
+/* Classic Panel Boxes */
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-steel);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  margin-bottom: 14px;
+}
+.panel:last-child { margin-bottom: 0; }
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 11px;
+  background: linear-gradient(180deg, var(--bg-header-top) 0%, var(--bg-header-bot) 100%);
+  border-bottom: 1px solid var(--border-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  font-size: 12px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--sa-orange-hi);
+}
+.panel-head .head-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.panel-body {
+  padding: 12px 13px;
+}
+.panel-body p { margin: 0 0 10px; }
+.panel-body p:last-child { margin-bottom: 0; }
+
+/* Callout / Warning Boxes */
+.notice {
+  padding: 9px 11px;
+  margin-bottom: 11px;
+  border: 1px solid #3c3422;
+  border-left: 4px solid var(--sa-orange);
+  background: #1d1a14;
+  font-size: 12px;
+  color: #efe2c6;
+}
+.notice.danger {
+  border-color: #4a2323;
+  border-left-color: var(--err-red);
+  background: #1f1415;
+  color: #f4d3d3;
+}
+.notice.info {
+  border-color: #20374a;
+  border-left-color: var(--vc-cyan);
+  background: #131b24;
+  color: #d6e9f8;
+}
+
+/* Feature list */
+.feat-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.feat-list li {
+  margin-bottom: 6px;
+}
+
+/* Screenshot Gallery (3x2 framed thumbs) */
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.shot-card {
+  margin: 0;
+  background: #101217;
+  border: 1px solid var(--border-steel);
+  padding: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.shot-card:hover {
+  border-color: var(--sa-orange);
+  transform: translateY(-1px);
+}
+.shot-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: 1px solid #000;
+}
+.shot-card figcaption {
+  padding: 5px 4px 2px;
+  font-size: 11px;
+  color: #cbd2df;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.shot-card figcaption span.zoom-hint {
+  color: var(--sa-orange);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+/* Code blocks with copy button */
+.cmd-block {
+  position: relative;
+  margin: 7px 0 11px;
+  background: #0c0e12;
+  border: 1px solid #2b303a;
+  padding: 8px 66px 8px 10px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: #e5e9f0;
+  overflow-x: auto;
+  white-space: pre;
+}
+.copy-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: bold;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #323846 0%, #1e222b 100%);
+  color: #e2e6ee;
+  border: 1px solid #4c5568;
+  cursor: pointer;
+}
+.copy-btn:hover {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  color: #0b0c0f;
+  border-color: #fbbf24;
+}
+
+/* Setup step rows */
+.step-item {
+  border-bottom: 1px dashed #2b303a;
+  padding: 9px 0;
+}
+.step-item:first-child { padding-top: 0; }
+.step-item:last-child { border-bottom: none; padding-bottom: 0; }
+.step-title {
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 4px;
+}
+.step-num {
+  display: inline-block;
+  background: var(--sa-orange);
+  color: #0d0f13;
+  font-weight: bold;
+  font-size: 11px;
+  padding: 0 6px;
+  margin-right: 6px;
+}
+
+/* Retro zebra tables */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+.data-table th,
+.data-table td {
+  border: 1px solid #2b303b;
+  padding: 6px 8px;
+  text-align: left;
+}
+.data-table th {
+  background: linear-gradient(180deg, #272c36 0%, #1b1f27 100%);
+  color: var(--sa-orange-hi);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.data-table tr:nth-child(even) td {
+  background: var(--bg-panel-alt);
+}
+.data-table td.num, .data-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data-table tr.highlight td {
+  background: rgba(245, 158, 11, 0.1);
+  color: #fff;
+  font-weight: bold;
+}
+
+/* Sidebar Download Widget */
+.dl-btn-big {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 12px 10px;
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
+  border: 1px solid #fbbf24;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 10px rgba(0, 0, 0, 0.55);
+  color: #0b0c0f !important;
+  font-family: Impact, "Arial Narrow", Arial, sans-serif;
+  font-size: 19px;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  text-decoration: none !important;
+  margin-bottom: 8px;
+}
+.dl-btn-big:hover {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 60%, #d97706 100%);
+  color: #000 !important;
+}
+.dl-submeta {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+.sha-box {
+  background: #0c0e12;
+  border: 1px solid #2b303a;
+  padding: 6px 8px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 10px;
+  color: #9aa3b2;
+  word-break: break-all;
+  margin-top: 6px;
+}
+
+/* Key-value sidebar table */
+.kv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.kv-table td {
+  padding: 5px 4px;
+  border-bottom: 1px dotted #2c313d;
+  vertical-align: top;
+}
+.kv-table tr:last-child td { border-bottom: none; }
+.kv-table td:first-child {
+  color: var(--text-muted);
+  width: 42%;
+  font-weight: bold;
+}
+
+/* Status checklist in sidebar */
+.compat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.compat-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px dotted #2c313d;
+}
+.compat-list li:last-child { border-bottom: none; }
+.st-ok { color: var(--grove-bright); font-weight: bold; font-size: 11px; }
+.st-warn { color: var(--sa-orange-hi); font-weight: bold; font-size: 11px; }
+.st-no { color: var(--err-red); font-weight: bold; font-size: 11px; }
+
+/* Changelog styling */
+.cl-entry {
+  border-bottom: 1px dashed #2d323e;
+  padding-bottom: 11px;
+  margin-bottom: 11px;
+}
+.cl-entry:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+.cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cl-ver {
+  display: inline-block;
+  padding: 2px 8px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: bold;
+  border: 1px solid #000;
+}
+.tag-release { background: linear-gradient(180deg, #d97706, #92400e); color: #fff; }
+.tag-unreleased { background: linear-gradient(180deg, #374151, #1f2937); color: #e5e7eb; }
+.cl-date {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.cl-group-title {
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--vc-cyan);
+  margin: 7px 0 4px;
+}
+.cl-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.cl-list li {
+  margin-bottom: 5px;
+  font-size: 12.5px;
+}
+
+/* Footer */
+.portal-footer {
+  background: #101217;
+  border-top: 1px solid var(--border-steel);
+  padding: 12px 16px;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Lightbox modal */
+.lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(6, 7, 10, 0.92);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.lightbox.open { display: flex; }
+.lb-inner {
+  max-width: 1120px;
+  width: 100%;
+  background: #14171d;
+  border: 2px solid var(--sa-orange);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
+}
+.lb-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #2a2f3a, #171a21);
+  border-bottom: 1px solid #000;
+  font-size: 12px;
+  font-weight: bold;
+  color: var(--sa-orange-hi);
+}
+.lb-controls {
+  display: flex;
+  gap: 6px;
+}
+.lb-btn {
+  background: #222630;
+  color: #fff;
+  border: 1px solid #485062;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.lb-btn:hover { background: var(--sa-orange); color: #000; }
+.lb-img-wrap {
+  background: #000;
+  text-align: center;
+}
+.lb-img-wrap img {
+  max-width: 100%;
+  max-height: 78vh;
+  display: block;
+  margin: 0 auto;
+}
+
+@media (max-width: 820px) {
+  .portal-grid {
+    grid-template-columns: 1fr;
+  }
+  .shot-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero-title { font-size: 30px; }
+  .nav-bar a.nav-dl { margin-left: 0; }
+}

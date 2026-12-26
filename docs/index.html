@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saif Eagle — Project Eagle v1.3 Native macOS Fork of Saif Runtime</title>
+  <meta name="description" content="Experimental Apple Silicon (ARM64 + Metal) compatibility fork of Saif Runtime for GTA: San Andreas and Project Eagle v1.3. No Wine, CrossOver, or Rosetta." />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="portal-shell">
+
+    <!-- Top Status Strip -->
+    <div class="top-strip">
+      <div>
+        <strong>SAIF EAGLE MOD PORTAL</strong>
+        <span class="dot">•</span>APPLE SILICON (ARM64)
+        <span class="dot">•</span>APPLE METAL
+        <span class="dot">•</span>NO WINE / CROSSOVER / ROSETTA
+      </div>
+      <div>
+        LATEST BUILD: <span class="status-pill"><span class="sync-latest-ver">v3.0.5-eagle.1</span> (PRE-RELEASE)</span>
+      </div>
+    </div>
+
+    <!-- Classic GTA Mod Banner -->
+    <header class="hero-banner">
+      <img class="hero-icon" src="icon.png" alt="Saif Icon" />
+      <div class="hero-title-group">
+        <div class="hero-kicker">Experimental Compatibility Fork of Saif Runtime</div>
+        <h1 class="hero-title">SAIF <span>EAGLE</span></h1>
+        <p class="hero-sub">
+          Play Vanilla GTA: San Andreas, Enhanced Vanilla (5 mods), and <strong>Project Eagle v1.3</strong> natively on Apple Silicon Macs.
+        </p>
+        <div class="badge-row">
+          <span class="retro-badge b-orange">Pre-Release <span class="sync-latest-ver">v3.0.5-eagle.1</span></span>
+          <span class="retro-badge b-green">macOS 13+ arm64</span>
+          <span class="retro-badge b-blue">GPL-2.0-only</span>
+          <span class="retro-badge b-dark">Upstream Base: Saif v3.0.5</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Classic Horizontal Nav Bar -->
+    <nav class="nav-bar" aria-label="Main navigation">
+      <a href="#overview">Overview</a>
+      <a href="#screenshots">Screenshots (6)</a>
+      <a href="#setup">Setup Guide</a>
+      <a href="#compatibility">Compatibility &amp; Stats</a>
+      <a href="#changelog">Changelog</a>
+      <a href="https://github.com/hritsh/saif-project-eagle" target="_blank" rel="noopener">GitHub</a>
+      <a class="nav-dl" href="#download">⬇ Download</a>
+    </nav>
+
+    <!-- 2-Column Mod Portal Layout -->
+    <div class="portal-grid">
+
+      <!-- MAIN LEFT COLUMN -->
+      <main>
+
+        <!-- Overview -->
+        <section class="panel" id="overview">
+          <div class="panel-head">
+            <span>» Mod Overview</span>
+            <span class="head-meta">Category: Native macOS Runtime Fork</span>
+          </div>
+          <div class="panel-body">
+            <div class="notice info">
+              <strong>Upstream Attribution:</strong> Saif Eagle is an <strong>experimental compatibility fork</strong> of
+              <a href="https://github.com/saif-runtime/saif-runtime" target="_blank" rel="noopener">Saif Runtime</a> created by
+              <a href="https://github.com/musa11971" target="_blank" rel="noopener">@musa11971</a> — not an independently written GTA engine.
+              No GTA: San Andreas or Project Eagle game files are included.
+            </div>
+            <p>
+              <strong>Saif Eagle</strong> extends upstream Saif v3.0.5 with targeted Win32, ARM64 JIT, Apple Metal shader, memory allocator, and profile-isolation support so you can explore the interconnected 20-city <strong>Project Eagle v1.3</strong> map (San Andreas, Liberty City, Vice City, Carcer City, and more) natively on Apple Silicon — while keeping vanilla and 5-mod enhanced San Andreas working cleanly alongside it.
+            </p>
+            <ul class="feat-list">
+              <li><strong>Vanilla &amp; Enhanced Vanilla (All 5 Supported Mods):</strong> Strict SHA-256 allowlist on by default, plus the <code>VirtualQuery</code> <code>MEM_FREE</code> fix so <code>Project2DFX 2026-12-12</code> (Open Limit Adjuster / SafetyHook) runs cleanly at 120 FPS ProMotion VSync.</li>
+              <li><strong>Project Eagle v1.3 (Opt-In):</strong> Boots <code>gta_pe.exe</code> with all 21 singleplayer plugins (Fastman92 Limit Adjuster, <code>PECore.asi</code> GPS pathfinding, <code>CLEO 5</code>, <code>ModLoader</code>, Lua HUD) at ~80 FPS on M1 Pro.</li>
+              <li><strong>Automatic Save &amp; Overlay Isolation:</strong> Game directories remain read-only. Vanilla saves live in <code>~/Library/Application Support/saif/</code>; Project Eagle automatically isolates to <code>~/Library/Application Support/saif-project-eagle/</code>.</li>
+              <li><strong>Coexists with Official Saif.app:</strong> Uses separate bundle ID <code>io.github.hritsh.saif-eagle</code> so your official <code>/Applications/Saif.app</code> install is never touched.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Screenshots -->
+        <section class="panel" id="screenshots">
+          <div class="panel-head">
+            <span>» Gameplay Screenshots (Apple M1 Pro, Native Metal)</span>
+            <span class="head-meta">Click any image to zoom</span>
+          </div>
+          <div class="panel-body">
+            <div class="shot-grid">
+              <figure class="shot-card" data-index="0">
+                <img src="screenshots/01-liberty-city.jpg" alt="Liberty City Vespucci Park in Project Eagle on macOS" loading="lazy" />
+                <figcaption><span>01. Liberty City — Vespucci Park</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+              <figure class="shot-card" data-index="1">
+                <img src="screenshots/02-vice-city.jpg" alt="Vice City Vice Beach in Project Eagle on macOS" loading="lazy" />
+                <figcaption><span>02. Vice City — Vice Beach</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+              <figure class="shot-card" data-index="2">
+                <img src="screenshots/03-los-santos.jpg" alt="Los Santos Grove Street in Project Eagle on macOS" loading="lazy" />
+                <figcaption><span>03. Los Santos — Grove Street</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+              <figure class="shot-card" data-index="3">
+                <img src="screenshots/04-las-venturas.jpg" alt="Las Venturas The Strip in Project Eagle on macOS" loading="lazy" />
+                <figcaption><span>04. Las Venturas — The Strip</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+              <figure class="shot-card" data-index="4">
+                <img src="screenshots/05-full-world-map.jpg" alt="Full interconnected Project Eagle USA world map" loading="lazy" />
+                <figcaption><span>05. Full Interconnected USA Map</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+              <figure class="shot-card" data-index="5">
+                <img src="screenshots/06-world-map-gps.jpg" alt="Project Eagle pause map with GPS waypoint marker" loading="lazy" />
+                <figcaption><span>06. Map &amp; GPS Waypoint</span><span class="zoom-hint">[Zoom]</span></figcaption>
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        <!-- Setup Guide -->
+        <section class="panel" id="setup">
+          <div class="panel-head">
+            <span>» Installation &amp; Setup Guide</span>
+            <span class="head-meta">macOS 13+ Apple Silicon (arm64)</span>
+          </div>
+          <div class="panel-body">
+
+            <div class="step-item">
+              <div class="step-title"><span class="step-num">1</span>Prepare Your Legitimate Game Files (Zero-Duplication APFS Clone)</div>
+              <p>Start with your legitimate PC copy of <strong>GTA: San Andreas v1.0 US</strong> (<code>gta_sa.exe</code>, 14,383,616 bytes). On macOS APFS, clone your clean vanilla folder with <code>cp -c -R</code> before extracting <a href="https://www.projecteaglemod.games/" target="_blank" rel="noopener">Project Eagle v1.3</a> so untouched vanilla files share disk blocks:</p>
+              <div class="cmd-block"><button class="copy-btn" data-copy="cp -c -R ~/Games/GTA-San-Andreas-Vanilla ~/Games/Project-Eagle">Copy</button>cp -c -R ~/Games/GTA-San-Andreas-Vanilla ~/Games/Project-Eagle</div>
+            </div>
+
+            <div class="step-item">
+              <div class="step-title"><span class="step-num">2</span>Install Saif Eagle.app &amp; Clear Quarantine Flag</div>
+              <p>Download <code>Saif-Eagle-3.0.5-eagle.1-macOS-arm64.zip</code> from the sidebar, unzip <code>Saif Eagle.app</code> into <code>/Applications</code>, and clear the macOS quarantine attribute once (required for ad-hoc signed community builds):</p>
+              <div class="cmd-block"><button class="copy-btn" data-copy='xattr -dr com.apple.quarantine "/Applications/Saif Eagle.app"'>Copy</button>xattr -dr com.apple.quarantine "/Applications/Saif Eagle.app"</div>
+            </div>
+
+            <div class="step-item">
+              <div class="step-title"><span class="step-num">3</span>Recommended Project Eagle INI Tweaks</div>
+              <p>In <code>~/Games/Project-Eagle/skygfx1.ini</code>:</p>
+              <ul class="feat-list">
+                <li><code>doRadiosity=0</code> — prevents Vice City white-screen overexposure.</li>
+                <li><code>fixShadows=1</code> — reduces z-fighting stripes on snowy plazas.</li>
+              </ul>
+              <p>In <code>~/Games/Project-Eagle/fastman92limitAdjuster_GTASA.ini</code>:</p>
+              <ul class="feat-list">
+                <li><code>Memory available = 1024</code> — recommended memory ceiling on 16 GB Macs.</li>
+                <li><code>Enable cheat string loader = 0</code> — restores classic PC cheat codes (<code>HESOYAM</code>, <code>AEZAKMI</code>, etc.) while keeping <code>Fix cheats typed by keyboard not working = 1</code>.</li>
+              </ul>
+            </div>
+
+            <div class="step-item">
+              <div class="step-title"><span class="step-num">4</span>Launch (GUI or CLI)</div>
+              <p>Open <strong>Saif Eagle.app</strong>, choose your folder, and click <strong>Launch Singleplayer</strong>. For Vanilla / Enhanced Vanilla, leave <strong>"Allow unlisted plugins"</strong> unchecked. For Project Eagle v1.3, check the opt-in box.</p>
+              <div class="cmd-block"><button class="copy-btn" data-copy="git clone https://github.com/hritsh/saif-project-eagle.git && cd saif-project-eagle
+cmake -S . -B build -G Ninja && ninja -C build saif-core
+./build/saif-core ~/Games/Project-Eagle --allow-all-mods --vsync">Copy</button>git clone https://github.com/hritsh/saif-project-eagle.git &amp;&amp; cd saif-project-eagle
+cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
+./build/saif-core ~/Games/Project-Eagle --allow-all-mods --vsync</div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- Compatibility & M1 Pro Results -->
+        <section class="panel" id="compatibility">
+          <div class="panel-head">
+            <span>» Compatibility &amp; Measured M1 Pro Results</span>
+            <span class="head-meta">14" MacBook Pro • M1 Pro 16 GB • macOS 27.2.1</span>
+          </div>
+          <div class="panel-body">
+            <div class="notice">
+              <strong>Testing Scope:</strong> Numbers below are from short, targeted runs on a single Apple M1 Pro (16 GB, 120 Hz ProMotion) using Saif's <code>--dev-socket</code> profiler and <code>ps</code> sampling. Long-session stability, power profiling, and other M-series Macs have not yet been systematically tested.
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Configuration</th>
+                  <th>Mode</th>
+                  <th class="num">FPS</th>
+                  <th class="num">Frame ms (Avg / Max)</th>
+                  <th class="num">RSS Avg</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Vanilla GTA:SA (EU, Limiter ON)</td>
+                  <td>Official Saif v3.0.5</td>
+                  <td class="num">25.1</td>
+                  <td class="num">39.9 / —</td>
+                  <td class="num">222 MB</td>
+                </tr>
+                <tr>
+                  <td>Vanilla GTA:SA (EU, Limiter OFF)</td>
+                  <td>Official Saif v3.0.5</td>
+                  <td class="num">130.8</td>
+                  <td class="num">7.6 / 16.9</td>
+                  <td class="num">300 MB</td>
+                </tr>
+                <tr>
+                  <td>Enhanced Vanilla — 4 Mods</td>
+                  <td>Official Saif v3.0.5</td>
+                  <td class="num">223.9</td>
+                  <td class="num">4.5 / 9.2</td>
+                  <td class="num">308 MB</td>
+                </tr>
+                <tr>
+                  <td>Enhanced Vanilla — All 5 Mods (+ Project2DFX)</td>
+                  <td>Saif Eagle (allowlist)</td>
+                  <td class="num">182.9–212.3</td>
+                  <td class="num">4.7 / 14.7</td>
+                  <td class="num">370 MB</td>
+                </tr>
+                <tr>
+                  <td>Enhanced Vanilla — All 5 Mods (120 Hz VSync)</td>
+                  <td>Saif Eagle (<code>--vsync</code>)</td>
+                  <td class="num">119.9</td>
+                  <td class="num">8.3 / 9.7</td>
+                  <td class="num">367 MB</td>
+                </tr>
+                <tr class="highlight">
+                  <td>Project Eagle v1.3 (21 SP Plugins, 1512×982)</td>
+                  <td>Saif Eagle (opt-in)</td>
+                  <td class="num">~80–82</td>
+                  <td class="num">12.5–17.1 / 13.2–18.4</td>
+                  <td class="num">753 MB</td>
+                </tr>
+              </tbody>
+            </table>
+            <p style="font-size:11.5px; color: var(--text-muted);">
+              Deep technical details (JIT <code>PUSHAD</code>/<code>POPAD</code>, Metal <code>D3DSIO_TEXLDD</code>, <code>VirtualQuery</code> SafetyHook fix, Win32 Threadpool Work semantics, and the <code>Sleep(0)</code> workaround) are documented in
+              <a href="https://github.com/hritsh/saif-project-eagle/blob/project-eagle/docs/ENGINEERING.md" target="_blank" rel="noopener">docs/ENGINEERING.md</a>.
+            </p>
+          </div>
+        </section>
+
+        <!-- Auto-Synced Changelog -->
+        <section class="panel" id="changelog">
+          <div class="panel-head">
+            <span>» Changelog</span>
+            <span class="head-meta">Auto-synced from CHANGELOG.md</span>
+          </div>
+          <div class="panel-body">
+<!-- CHANGELOG:START -->
+        <div class="cl-entry">
+          <div class="cl-head"><span class="cl-ver tag-release">v3.0.5-eagle.1</span><span class="cl-date">2026-12-26</span></div>
+          <div class="cl-group-title">Added</div>
+          <ul class="cl-list">
+            <li><strong>Project Eagle v1.3 compatibility (opt-in):</strong> Support for <code>gta_pe.exe</code> and its 21 singleplayer plugins (Fastman92 Limit Adjuster, <code>PECore.asi</code>, <code>CLEO 5</code>, <code>ModLoader</code>, Lua HUD, <code>ProperRadarSA</code>, etc.) behind an explicit opt-in toggle (<code>Allow unlisted plugins</code> / <code>--allow-all-mods</code>).</li>
+            <li><strong>Win32 Threadpool Work APIs:</strong> Implemented <code>CreateThreadpoolWork</code>, <code>SubmitThreadpoolWork</code>, <code>WaitForThreadpoolWorkCallbacks</code>, <code>CloseThreadpoolWork</code>, <code>TrySubmitThreadpoolCallback</code>, <code>CreateEventExW</code>, and <code>CreateSemaphoreExW</code>, fixing the crash when right-clicking the Project Eagle map to calculate a GPS route.</li>
+            <li><strong>ARM64 JIT <code>PUSHAD</code> / <code>POPAD</code>:</strong> Native ARM64 stack codegen for 32-bit <code>0x60</code>/<code>0x61</code>, cutting Project Eagle gameplay JIT fallbacks by 72% and lifting M1 Pro steady gameplay from ~62.6 to ~80–82 FPS.</li>
+            <li><strong>Metal <code>D3DSIO_TEXLDD</code> shader translation:</strong> Implemented D3D9 Shader Model 3.0 opcode <code>93</code> (<code>gradient2d</code> / <code>gradientcube</code>), eliminating untranslated pixel shader warnings (<code>ps 551</code>, <code>ps 533</code>).</li>
+            <li><strong>Automatic profile &amp; save isolation:</strong> Project Eagle directories automatically use <code>~/Library/Application Support/saif-project-eagle/</code> while vanilla GTA:SA stays in <code>~/Library/Application Support/saif/</code>.</li>
+            <li><strong>Expanded guest heap &amp; DLL loader compatibility:</strong> Expanded overflow guest heap to 1.45 GB total, added UCRT forwarding, <code>ntdll!LdrRegisterDllNotification</code> dispatch, deferred post-CRT <code>DllMain</code> execution, GDI+ flat API stubs, and minimal PE headers for synthetic HLE module handles.</li>
+            <li><strong>Retro GTA-modding GitHub Pages site:</strong> Added static portal at <code>https://hritsh.github.io/saif-project-eagle/</code> with direct release download, screenshot lightbox, setup guide, and auto-synced changelog.</li>
+          </ul>
+          <div class="cl-group-title">Fixed</div>
+          <ul class="cl-list">
+            <li><strong><code>Project2DFX 2026-12-12</code> (<code>III.VC.SA.LimitAdjuster.asi</code>) crash:</strong> Updated <code>VirtualQuery</code> to report the unallocated VM arena tail as <code>MEM_FREE</code> so SafetyHook allocates trampolines on the first probe (submitted upstream as <a href="https://github.com/saif-runtime/saif-runtime/pull/34" target="_blank" rel="noopener">saif-runtime#34</a>).</li>
+            <li><strong>Startup loading stall:</strong> Added a 1 ms cooperative-scheduler throttle for non-main-thread <code>Sleep(0)</code> polling loops, reducing startup <code>Sleep</code> calls from ~9.94M to ~11.4k.</li>
+            <li><strong>v1.0 EU <code>_stricmp</code> detection:</strong> Extended <code>saif!StrICmp</code> intrinsic matching to cover both v1.0 US (<code>0x82abc0</code>) and v1.0 EU (<code>0x82ac00</code>).</li>
+          </ul>
+        </div>
+<!-- CHANGELOG:END -->
+          </div>
+        </section>
+
+      </main>
+
+      <!-- RIGHT SIDEBAR (Classic GTAGarage / GTAInside File Box) -->
+      <aside>
+
+        <!-- Download Box -->
+        <section class="panel" id="download">
+          <div class="panel-head">
+            <span>» Download File</span>
+            <span class="head-meta">Pre-Release</span>
+          </div>
+          <div class="panel-body">
+            <a class="dl-btn-big" href="https://github.com/hritsh/saif-project-eagle/releases/download/v3.0.5-eagle.1/Saif-Eagle-3.0.5-eagle.1-macOS-arm64.zip">
+              ⬇ Download Saif Eagle
+            </a>
+            <div class="dl-submeta">
+              <span class="sync-latest-ver">v3.0.5-eagle.1</span> • macOS arm64 • 4.1 MB ZIP<br />
+              <a href="https://github.com/hritsh/saif-project-eagle/releases/download/v3.0.5-eagle.1/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+              <a href="https://github.com/hritsh/saif-project-eagle/releases" target="_blank" rel="noopener">All Releases</a>
+            </div>
+            <div class="sha-box">
+              <strong>SHA-256:</strong><br />
+              0fcf3bac846029e0e63aadf0dfcfc9667f7fd1390ee829c8e71b7767b75f820e
+            </div>
+          </div>
+        </section>
+
+        <!-- File Info Table -->
+        <section class="panel">
+          <div class="panel-head"><span>» File Information</span></div>
+          <div class="panel-body">
+            <table class="kv-table">
+              <tr><td>Fork Maintainer</td><td><a href="https://github.com/hritsh" target="_blank" rel="noopener">@hritsh</a></td></tr>
+              <tr><td>Upstream Engine</td><td><a href="https://github.com/musa11971" target="_blank" rel="noopener">@musa11971</a> (Saif)</td></tr>
+              <tr><td>Version</td><td><span class="sync-latest-ver">v3.0.5-eagle.1</span></td></tr>
+              <tr><td>Status</td><td>Experimental Pre-Release</td></tr>
+              <tr><td>Platform</td><td>macOS 13+ Apple Silicon</td></tr>
+              <tr><td>Bundle ID</td><td><code>io.github.hritsh.saif-eagle</code></td></tr>
+              <tr><td>License</td><td>GPL-2.0-only</td></tr>
+              <tr><td>Game Files</td><td><strong>Not included</strong></td></tr>
+            </table>
+          </div>
+        </section>
+
+        <!-- Compatibility Matrix -->
+        <section class="panel">
+          <div class="panel-head"><span>» Quick Status</span></div>
+          <div class="panel-body">
+            <ul class="compat-list">
+              <li><span>Vanilla GTA:SA (v1.0 US)</span><span class="st-ok">✔ WORKS</span></li>
+              <li><span>Enhanced Vanilla (5 Mods)</span><span class="st-ok">✔ WORKS</span></li>
+              <li><span>Project2DFX 2026-12-12</span><span class="st-ok">✔ FIXED</span></li>
+              <li><span>Project Eagle v1.3 (21 SP)</span><span class="st-ok">✔ ~80 FPS</span></li>
+              <li><span>Map GPS Waypoints</span><span class="st-ok">✔ WORKS</span></li>
+              <li><span>Classic PC Cheat Codes</span><span class="st-ok">✔ WORKS</span></li>
+              <li><span>Vice City (<code>doRadiosity=0</code>)</span><span class="st-warn">⚠ INI TWEAK</span></li>
+              <li><span>SA-MP / S&amp;SMP in PE</span><span class="st-no">✖ SP SKIPPED</span></li>
+              <li><span>Intel Macs (x86_64)</span><span class="st-no">✖ UNSUPPORTED</span></li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Security Warning -->
+        <section class="panel">
+          <div class="panel-head"><span>» Plugin Security Notice</span></div>
+          <div class="panel-body">
+            <div class="notice danger" style="margin-bottom:0;">
+              Unrestricted plugin loading is <strong>OFF by default</strong>. Only enable <em>Allow unlisted plugins</em> (or <code>--allow-all-mods</code>) for modpacks you trust, as it executes x86 <code>.asi</code>/<code>.dll</code> binaries with your user permissions.
+            </div>
+          </div>
+        </section>
+
+        <!-- Links & Credits -->
+        <section class="panel">
+          <div class="panel-head"><span>» Links &amp; Credits</span></div>
+          <div class="panel-body">
+            <ul class="feat-list" style="margin-bottom:8px;">
+              <li><a href="https://github.com/hritsh/saif-project-eagle" target="_blank" rel="noopener">GitHub Repository</a></li>
+              <li><a href="https://github.com/hritsh/saif-project-eagle/blob/project-eagle/docs/ENGINEERING.md" target="_blank" rel="noopener">Engineering Notes</a></li>
+              <li><a href="https://github.com/saif-runtime/saif-runtime" target="_blank" rel="noopener">Upstream Saif Runtime</a></li>
+              <li><a href="https://www.projecteaglemod.games/" target="_blank" rel="noopener">Project Eagle Official Site</a></li>
+              <li><a href="https://github.com/saif-runtime/saif-runtime/pull/34" target="_blank" rel="noopener">Upstream PR #34 (VirtualQuery)</a></li>
+            </ul>
+            <p style="font-size:11px; color: var(--text-muted);">
+              <strong>AI Disclosure:</strong> Portions of the compatibility patches, debugging analysis, and documentation were developed with AI coding assistance under human direction and verification on Apple Silicon.
+            </p>
+          </div>
+        </section>
+
+      </aside>
+    </div>
+
+    <!-- Footer -->
+    <footer class="portal-footer">
+      <div>
+        <strong>Saif Eagle</strong> — GPL-2.0-only fork of <a href="https://github.com/saif-runtime/saif-runtime" target="_blank" rel="noopener">Saif Runtime</a> by @musa11971.
+        Libraries: Unicorn (GPL-2.0), Capstone (BSD), SDL3 (zlib), stb_vorbis &amp; pl_mpeg (MIT/PD).
+      </div>
+      <div>
+        Not affiliated with Rockstar Games or Take-Two Interactive.
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <div class="lb-inner">
+      <div class="lb-bar">
+        <span id="lb-caption">Screenshot</span>
+        <div class="lb-controls">
+          <button class="lb-btn" id="lb-prev" type="button">◀ Prev</button>
+          <button class="lb-btn" id="lb-next" type="button">Next ▶</button>
+          <button class="lb-btn" id="lb-close" type="button">✕ Close</button>
+        </div>
+      </div>
+      <div class="lb-img-wrap">
+        <img id="lb-img" src="" alt="" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Copy-to-clipboard buttons
+    document.querySelectorAll('.copy-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var text = btn.getAttribute('data-copy');
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(text).then(function () {
+          var prev = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(function () { btn.textContent = prev; }, 1400);
+        });
+      });
+    });
+
+    // Screenshot Lightbox
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.shot-card'));
+    var lb = document.getElementById('lightbox');
+    var lbImg = document.getElementById('lb-img');
+    var lbCap = document.getElementById('lb-caption');
+    var cur = 0;
+
+    function openShot(idx) {
+      cur = (idx + cards.length) % cards.length;
+      var img = cards[cur].querySelector('img');
+      var cap = cards[cur].querySelector('figcaption span').textContent;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt;
+      lbCap.textContent = cap + ' (' + (cur + 1) + ' / ' + cards.length + ')';
+      lb.classList.add('open');
+    }
+    cards.forEach(function (c, i) {
+      c.addEventListener('click', function () { openShot(i); });
+    });
+    document.getElementById('lb-prev').addEventListener('click', function () { openShot(cur - 1); });
+    document.getElementById('lb-next').addEventListener('click', function () { openShot(cur + 1); });
+    document.getElementById('lb-close').addEventListener('click', function () { lb.classList.remove('open'); });
+    lb.addEventListener('click', function (e) { if (e.target === lb) lb.classList.remove('open'); });
+    document.addEventListener('keydown', function (e) {
+      if (!lb.classList.contains('open')) return;
+      if (e.key === 'Escape') lb.classList.remove('open');
+      if (e.key === 'ArrowLeft') openShot(cur - 1);
+      if (e.key === 'ArrowRight') openShot(cur + 1);
+    });
+  </script>
+</body>
+</html>
