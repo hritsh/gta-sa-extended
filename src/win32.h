@@ -50,6 +50,8 @@ static constexpr uint32_t kTlsArrayOffset = 0xf40, kTlsSlots = 48;   // implicit
 void tls_init_thread(Runtime& rt, uint32_t teb);   // new thread: set fs:[0x2c] and allocate its blocks for the TLS modules loaded so far
 bool guest_dll_load(Runtime& rt, const std::string& path, std::string& err);
 void guest_dlls_prestart(Runtime& rt, Thread& main);   // route the main thread through each DllMain before the exe entry
+bool guest_dlls_run_deferred(Runtime& rt, uint32_t ret_eax);  // run deferred DllMains on main thread (returns true if jumped)
+void ldr_notify_dll_loaded(Runtime& rt, const GuestModule& m);   // invoke LdrRegisterDllNotification callbacks
 
 bool code_may_change();   // true once an injected DLL exists: it may patch the exe at any time, so the JIT must drop stale translations
 std::string& guest_cmdline();

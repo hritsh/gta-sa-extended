@@ -41,10 +41,10 @@ class Guest {
   uint32_t heap_first_corrupt();          // dev (GTA_HEAP_GUARD): address of the first corrupt chunk header, or 0
   uint32_t virtual_alloc(uint32_t addr, uint32_t size);
   uint32_t vm_top() const { return vm_top_; }
-  static constexpr uint32_t kVmEnd = 0x60000000;
+  static constexpr uint32_t kVmEnd = 0x40000000;
 
  private:
-  static constexpr uint32_t kHeap2Base = 0x60000000, kHeap2End = 0x70000000;   // overflow heap: the top 256 MB of the VirtualAlloc area
+  static constexpr uint32_t kHeap2Base = 0x40000000, kHeap2End = 0x7d000000;   // overflow heap: 976 MB (total 1.45 GB <2GB guest heap for large total conversions like Project Eagle)
   uint32_t heap_top_ = 0x10000000, heap2_top_ = kHeap2Base, vm_top_ = 0x30000000;
   std::vector<std::pair<uint32_t, uint32_t>> big_;   // [user start, chunk end) of big live chunks
   std::map<uint32_t, uint32_t> free_addr_;          // free chunk address -> total size (for coalescing)

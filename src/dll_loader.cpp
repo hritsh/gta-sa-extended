@@ -139,6 +139,15 @@ bool guest_dll_load(Runtime& rt, const std::string& path, std::string& err) {
   }
 
   // imports
+  const bool allow_guest_deps = getenv("SAIF_ALLOW_ALL_MODS") != nullptr;
+  auto is_hle_dll = [](const std::string& d) {
+    static const char* hle[] = {"kernel32", "user32", "gdi32", "advapi32", "ole32", "oleaut32", "winmm", "ws2_32", "wsock32",
+                                "ntdll", "shell32", "shlwapi", "psapi", "dbghelp", "gdiplus", "comctl32", "version", "imm32",
+                                "msvcrt", "ucrtbase", "d3d9", "d3dx9_43", "d3dcompiler_47", "ddraw", "dinput8", "dsound",
+                                "eax", "vorbisfile", "vorbis", "ogg", "bass", "bassmix", "hid", "setupapi", "usp10", "crypt32", "bcrypt", "iphlpapi", "wininet", "winhttp"};
+    for (auto s : hle) if (d == s) return true;
+    return d.rfind("api-ms-win-", 0) == 0 || d.rfind("ext-ms-", 0) == 0;
+  };
   for (auto& im : pe.imports) {
     std::string dll = mod_key(im.dll);
     std::string name = im.name.empty() ? "#" + std::to_string(im.ordinal) : im.name;
@@ -146,10 +155,23 @@ bool guest_dll_load(Runtime& rt, const std::string& path, std::string& err) {
       dll = "ws2_32";
       if (im.name.empty()) { const char* n = wsock32_name(im.ordinal); if (n) name = n; }
     }
+    if (dll.rfind("api-ms-win-crt-", 0) == 0 || dll == "ucrtbase" || dll == "vcruntime140") dll = "msvcrt";
     if (dll == "bass" && name == "BASS_Init" && m->name == "samp") name = "BASS_Init@samp";   // see win32_extra.cpp
     uint32_t slot = m->base + (im.iat_va - pe.image_base), target = 0;
     if (dll == "msvcrt") target = msvcrt_data(rt, name);   // data imports (_iob, __mb_cur_max, ...) point at variables, not code
-    if (!target) if (GuestModule* other = guest_module_find(dll)) target = guest_proc(rt, *other, name);
+    if (!target) {
+      GuestModule* other = guest_module_find(dll);
+      if (!other && allow_guest_deps && !is_hle_dll(dll)) {
+        std::string dep_host = rt.vfs.resolve_read(im.dll);
+        if (!dep_host.empty()) {
+          std::string dep_err;
+          fprintf(stderr, "[dll] auto-loading companion guest DLL %s (needed by %s)\n", im.dll.c_str(), m->name.c_str());
+          if (guest_dll_load(rt, dep_host, dep_err)) other = guest_module_find(dll);
+          else fprintf(stderr, "[dll] failed to load companion %s: %s\n", im.dll.c_str(), dep_err.c_str());
+        }
+      }
+      if (other) target = guest_proc(rt, *other, name);
+    }
     if (!target) target = rt.make_thunk(dll, name);
     rt.g.at<uint32_t>(slot) = target;
   }
@@ -173,6 +195,43 @@ static void push_dllmain(Runtime& rt, Thread& t, uint32_t esp, GuestModule& m) {
 
 // Modules loaded before the exe starts; DLLs that these load later (CLEO's plugins) get their DllMain from LoadLibrary, not from this chain.
 static std::vector<GuestModule*> g_init_todo;
+static bool g_deferred_ran = false;
+
+static uint32_t g_def_ret_eip = 0, g_def_ret_esp = 0, g_def_ret_eax = 0;
+
+bool guest_dlls_run_deferred(Runtime& rt, uint32_t ret_eax) {
+  if (g_deferred_ran || g_init_todo.empty()) return false;
+  g_deferred_ran = true;
+  uint32_t esp = rt.cpu().esp();
+  g_def_ret_eip = rt.g.at<uint32_t>(esp);
+  g_def_ret_esp = esp + 4;   // GetCommandLineA takes 0 args
+  g_def_ret_eax = ret_eax;
+  g_init_stub = rt.make_thunk("internal", "DllInitNextDeferred");
+  rt.thunks[g_init_stub].fn = [](Runtime& rt) -> uint32_t {
+    uint32_t eax = rt.cpu().reg(UC_X86_REG_EAX), sp0 = rt.cpu().esp();
+    fprintf(stderr, "[dll] deferred DllMain(%s) returned %u\n", g_init_todo[g_init_idx]->name.c_str(), eax);
+    if (++g_init_idx < g_init_todo.size()) {
+      GuestModule& m = *g_init_todo[g_init_idx];
+      fprintf(stderr, "[dll] deferred DllMain(%s) starting...\n", m.name.c_str());
+      uint32_t sp = sp0 - 16;
+      rt.g.at<uint32_t>(sp) = g_init_stub; rt.g.at<uint32_t>(sp + 4) = m.base; rt.g.at<uint32_t>(sp + 8) = 1; rt.g.at<uint32_t>(sp + 12) = 0;
+      rt.jump_to(m.entry, sp);
+    } else {
+      fprintf(stderr, "[dll] all %zu deferred DllMains complete; resuming exe at 0x%08x\n", g_init_todo.size(), g_def_ret_eip);
+      rt.cpu().set_reg(UC_X86_REG_EAX, g_def_ret_eax);
+      rt.jump_to(g_def_ret_eip, g_def_ret_esp);
+    }
+    return 0;
+  };
+  rt.thunks[g_init_stub].nargs = 0;
+  g_init_idx = 0;
+  GuestModule& m = *g_init_todo[0];
+  fprintf(stderr, "[dll] deferred DllMain(%s) starting...\n", m.name.c_str());
+  uint32_t sp = g_def_ret_esp - 16;
+  rt.g.at<uint32_t>(sp) = g_init_stub; rt.g.at<uint32_t>(sp + 4) = m.base; rt.g.at<uint32_t>(sp + 8) = 1; rt.g.at<uint32_t>(sp + 12) = 0;
+  rt.jump_to(m.entry, sp);
+  return true;
+}
 
 void guest_dlls_prestart(Runtime& rt, Thread& main) {
   std::vector<GuestModule*>& todo = g_init_todo;
@@ -182,6 +241,11 @@ void guest_dlls_prestart(Runtime& rt, Thread& main) {
   // the NOPed 0x745b87-0x745bca block), and in the other order the mod's opcode byte lands on a NOP operand and the video-mode loop jumps backwards forever.
   std::stable_partition(todo.begin(), todo.end(), [](GuestModule* m) { return m->name != "samp"; });
   if (todo.empty()) return;
+  if (getenv("SAIF_ALLOW_ALL_MODS")) {
+    // Ultimate ASI Loader timing: let exe WinMainCRTStartup run _heap_init + _mtinit first, then run DllMains on GetCommandLineA.
+    fprintf(stderr, "[dll] deferring %zu module DllMains until post-CRT GetCommandLineA\n", todo.size());
+    return;
+  }
   g_init_stub = rt.make_thunk("internal", "DllInitNext");
   rt.thunks[g_init_stub].fn = [](Runtime& rt) -> uint32_t {
     std::vector<GuestModule*>& todo = g_init_todo;

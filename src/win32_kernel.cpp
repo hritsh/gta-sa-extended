@@ -58,10 +58,10 @@ API("kernel32", VirtualQuery, 3) {
   } else if (GuestModule* m = guest_module_at_address(a)) {
     base = m->base; alloc_base = base; size = m->size; type = 0x1000000;
   } else if (a >= rt.g.vm_top() && a < Guest::kVmEnd) {
-    // Report the unallocated tail of the VM arena as MEM_FREE so trampoline allocators (e.g. SafetyHook in Open Limit Adjuster) find a free page on the first probe.
+    // Report the unallocated tail of the VM arena as MEM_FREE so trampoline allocators (SafetyHook in Open Limit Adjuster) succeed immediately.
     alloc_base = 0; size = Guest::kVmEnd - base; state = 0x10000; prot = 0x01; type = 0;
-  } else if (a >= 0x10000000 && a < 0x70000000) {   // heap / committed VM area: keep committed regions contiguous for mods that range-check pointers
-    size = (a < 0x30000000 ? 0x30000000 : (a < Guest::kVmEnd ? rt.g.vm_top() : 0x70000000)) - base;
+  } else if (a >= 0x10000000 && a < 0x7d000000) {
+    size = (a < 0x30000000 ? 0x30000000 : (a < Guest::kVmEnd ? rt.g.vm_top() : 0x7d000000)) - base;
   }
   memset(rt.g.ptr(p), 0, 28);
   rt.g.at<uint32_t>(p) = base; rt.g.at<uint32_t>(p + 4) = alloc_base; rt.g.at<uint32_t>(p + 8) = state == 0x10000 ? 0 : 0x40;
@@ -190,7 +190,7 @@ API("kernel32", lstrcmpiA, 2) { return strcasecmp((char*)rt.g.ptr(rt.arg(0)), (c
 
 // ---- modules / process ------------------------------------------------------------------
 static std::map<uint32_t, std::string>& modules() { static std::map<uint32_t, std::string> m; return m; }
-static uint32_t module_handle(const std::string& name) {
+static uint32_t module_handle(Runtime& rt, const std::string& name) {
   std::string n = lower(name);
   auto slash = n.find_last_of("\\/");
   if (slash != std::string::npos) n = n.substr(slash + 1);
@@ -199,11 +199,23 @@ static uint32_t module_handle(const std::string& name) {
   for (auto& [k, v] : modules()) { if (v == n) return k; h = std::max(h, k + 0x10000); }
   if (modules().empty()) h = 0x7e000000;
   modules()[h] = n;
+  // Map a minimal valid PE header page so mods scanning system DLL headers (e.g. DllTricks on ntdll) don't fault.
+  if (!rt.g.mapped_len(h)) {
+    rt.g.map(h, 0x4000);
+    rt.g.at<uint16_t>(h) = 0x5a4d;       // MZ
+    rt.g.at<uint32_t>(h + 0x3c) = 0x40;  // e_lfanew
+    rt.g.at<uint32_t>(h + 0x40) = 0x4550; // PE\0\0
+    rt.g.at<uint16_t>(h + 0x44) = 0x14c;  // i386
+    rt.g.at<uint16_t>(h + 0x46) = 0;      // NumberOfSections = 0
+    rt.g.at<uint16_t>(h + 0x54) = 0xe0;   // SizeOfOptionalHeader
+    rt.g.at<uint16_t>(h + 0x58) = 0x10b;  // PE32
+    rt.g.at<uint32_t>(h + 0x58 + 56) = 0x4000; // SizeOfImage
+  }
   return h;
 }
 static bool known_module(const std::string& n) {
   static const char* k[] = {"kernel32", "user32", "gdi32", "advapi32", "ole32", "winmm", "ws2_32", "ntdll", "shell32",
-                            "ddraw", "d3d8", "dpnhpast", "dpnet", "dplayx", "dmusic", "quartz", "amstream", "d3d9", "dinput8", "dsound", "dxdiag", "eax", "vorbisfile", "ogg", "vorbis", "version", "comctl32", "msvcrt", "usp10", "shlwapi", "bass", "bassmix", "d3dcompiler_47", "hid", "setupapi", "imm32", "oleaut32"};
+                            "ddraw", "d3d8", "dpnhpast", "dpnet", "dplayx", "dmusic", "quartz", "amstream", "d3d9", "dinput8", "dsound", "dxdiag", "eax", "vorbisfile", "ogg", "vorbis", "version", "comctl32", "msvcrt", "usp10", "shlwapi", "bass", "bassmix", "d3dcompiler_47", "hid", "setupapi", "imm32", "oleaut32", "psapi", "dbghelp", "gdiplus"};
   std::string x = lower(n);
   auto slash = x.find_last_of("\\/"); if (slash != std::string::npos) x = x.substr(slash + 1);
   if (x.size() > 4 && x.substr(x.size() - 4) == ".dll") x.resize(x.size() - 4);
@@ -213,9 +225,11 @@ static bool known_module(const std::string& n) {
 API("kernel32", GetModuleHandleA, 1) {
   if (!rt.arg(0)) return rt.pe.image_base;
   std::string n = rt.str(rt.arg(0));
+  std::string ln = lower(n);
+  if (ln == "gta_sa.exe" || ln == "gta_pe.exe") return rt.pe.image_base;
   if (GuestModule* m = guest_module_find(n)) return m->base;
   if (!known_module(n)) return 0;
-  return module_handle(n);
+  return module_handle(rt, n);
 });
 API("kernel32", LoadLibraryA, 1) {
   std::string n = rt.str(rt.arg(0));
@@ -223,7 +237,7 @@ API("kernel32", LoadLibraryA, 1) {
   if (!known_module(n)) {
     if (uint32_t h = mod_load_library(rt, n)) return h;
     fprintf(stderr, "[win32] LoadLibraryA(%s) -> not found\n", n.c_str()); set_err(rt, 126); return 0; }
-  return module_handle(n);
+  return module_handle(rt, n);
 });
 API("kernel32", FreeLibrary, 1) { return 1; });
 API("kernel32", GetProcAddress, 2) {
@@ -248,6 +262,7 @@ API("kernel32", GetModuleFileNameA, 3) {
 API("kernel32", GetCommandLineA, 0) {
   auto& w = w32();
   if (!w.cmdline) { w.cmdline = rt.g.heap_alloc(guest_cmdline().size() + 1); strcpy((char*)rt.g.ptr(w.cmdline), guest_cmdline().c_str()); }
+  if (getenv("SAIF_ALLOW_ALL_MODS") && guest_dlls_run_deferred(rt, w.cmdline)) return 0;
   return w.cmdline;
 });
 API("kernel32", GetStartupInfoA, 1) { memset(rt.g.ptr(rt.arg(0)), 0, 68); rt.g.at<uint32_t>(rt.arg(0)) = 68; return 0; });

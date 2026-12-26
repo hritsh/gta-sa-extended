@@ -38,7 +38,7 @@ FetchContent_Declare(pl_mpeg GIT_REPOSITORY https://github.com/phoboslab/pl_mpeg
 FetchContent_MakeAvailable(unicorn capstone SDL3 stb pl_mpeg)
 
 add_library(gtacore OBJECT src/pe.cpp src/vfs.cpp src/guest.cpp src/runtime.cpp src/win32_kernel.cpp src/win32_user.cpp src/com.cpp src/ddraw.cpp src/dsound.cpp src/dinput.cpp src/input.cpp src/d3d9.cpp src/platform_sdl.mm src/launcher.mm src/server_query.mm src/analytics.mm src/log.cpp src/splash.cpp src/gfx_metal.mm src/dshow.cpp src/vorbisfile.cpp src/jit.cpp src/patches.cpp src/dll_loader.cpp src/mods.cpp src/samp.cpp src/samp_client.mm src/ws2_32.cpp src/win32_extra.cpp src/msvcrt.cpp src/win32_mods.cpp src/waveout.cpp src/dinput_joy.cpp src/hlsl.cpp src/d3dcompiler.cpp
-  src/d3dshader.cpp src/win32_wide.cpp src/d3dx9.cpp src/textrender.mm src/codepage.cpp src/devserver.cpp src/bass_stream.mm ${stb_SOURCE_DIR}/stb_vorbis.c)
+  src/d3dshader.cpp src/win32_wide.cpp src/d3dx9.cpp src/textrender.mm src/codepage.cpp src/devserver.cpp src/bass_stream.mm src/win32_pe_eagle.cpp ${stb_SOURCE_DIR}/stb_vorbis.c)
 target_include_directories(gtacore PUBLIC src ${unicorn_SOURCE_DIR}/include ${stb_SOURCE_DIR} ${pl_mpeg_SOURCE_DIR})
 target_link_libraries(gtacore PUBLIC unicorn capstone SDL3::SDL3-static "-framework Metal" "-framework QuartzCore" "-framework Foundation" "-framework Cocoa" "-framework Security" "-framework CoreText" "-framework AVFoundation" "-framework CoreGraphics")
 
