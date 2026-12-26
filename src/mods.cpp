@@ -86,7 +86,33 @@ static bool has_ext(const std::string& n, const char* ext) {
 
 std::string& mod_dll_directory() { static std::string d; return d; }
 
-// LoadLibrary at run time (CLEO loading its plugins): maps the file if it is an allowlisted build and runs DllMain(DLL_PROCESS_ATTACH) right away.
+static bool allow_all_mods() { return getenv("SAIF_ALLOW_ALL_MODS") != nullptr; }
+
+static bool is_in_skip_list(const std::string& name) {
+  const char* skip = getenv("SAIF_SKIP_MODS");
+  if (!skip || !*skip) return false;
+  std::string low = lower(name);
+  std::string s(skip);
+  size_t pos = 0;
+  while (pos <= s.size()) {
+    size_t comma = s.find(',', pos);
+    std::string tok = lower(s.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos));
+    if (!tok.empty() && low == tok) return true;
+    if (comma == std::string::npos) break;
+    pos = comma + 1;
+  }
+  return false;
+}
+
+static bool is_unlisted_sp_skip(const std::string& name) {
+  // Multiplayer-only / Discord RPC plugins that require SA-MP/S&SMP (samp.dll) or Windows Discord IPC; never skip core singleplayer plugins.
+  std::string l = lower(name);
+  if (!samp_enabled() && (l == "ssmptw.asi" || l == "ssmp-rpc.asi" || l == "sampgraphicrestore.asi" || l == "samp_grass.asi" || l == "miturbofix.asi")) return true;
+  if (l == "discord-rpc.asi") return true;
+  return false;
+}
+
+// LoadLibrary at run time (CLEO loading its plugins): maps the file if it is an allowlisted build (or SAIF_ALLOW_ALL_MODS=1) and runs DllMain(DLL_PROCESS_ATTACH) right away.
 uint32_t mod_load_library(Runtime& rt, const std::string& guest_name) {
   if (getenv("SAIF_NO_MODS")) return 0;
   std::string host = rt.vfs.resolve_read(guest_name);
@@ -94,11 +120,16 @@ uint32_t mod_load_library(Runtime& rt, const std::string& guest_name) {
     host = rt.vfs.resolve_read(mod_dll_directory() + "\\" + guest_name);
   if (host.empty()) return 0;
   const char* what = nullptr;
-  if (!mod_file_allowed(host, &what)) { fprintf(stderr, "[mods] blocked LoadLibrary(%s): not a supported build\n", guest_name.c_str()); return 0; }
+  bool ok_mod = mod_file_allowed(host, &what);
+  if (!ok_mod) {
+    if (!allow_all_mods()) { fprintf(stderr, "[mods] blocked LoadLibrary(%s): not a supported build\n", guest_name.c_str()); return 0; }
+    what = "experimental unlisted";
+  }
   std::string err;
   if (!guest_dll_load(rt, host, err)) { fprintf(stderr, "[mods] %s: %s\n", guest_name.c_str(), err.c_str()); return 0; }
   GuestModule* m = guest_module_at(guest_module_bases().back());
   fprintf(stderr, "[mods] loaded %s (%s)\n", guest_name.c_str(), what);
+  ldr_notify_dll_loaded(rt, *m);
   if (m->entry) {
     uint32_t ok = rt.call_guest(m->entry, {m->base, 1, 0});
     fprintf(stderr, "[mods] DllMain(%s) returned %u\n", m->name.c_str(), ok);
@@ -156,13 +187,19 @@ bool mods_setup(Runtime& rt, std::string& err) {
       std::string path = dir + "/" + n;
       const char* what = nullptr;
       const AllowedMod* am = find_allowed(path);
-      if (!am) { fprintf(stderr, "[mods] skipped %s: not a supported build\n", n.c_str()); continue; }
-      what = am->what;
-      if (am->samp_only && !samp_enabled()) { fprintf(stderr, "[mods] skipped %s (%s): SA-MP only\n", n.c_str(), what); continue; }
+      if (is_in_skip_list(n)) { fprintf(stderr, "[mods] skipped %s: SA-MP/diag skip\n", n.c_str()); continue; }
+      if (allow_all_mods() && is_unlisted_sp_skip(n)) { fprintf(stderr, "[mods] skipped %s: SA-MP/RPC only\n", n.c_str()); continue; }
+      if (!am) {
+        if (!allow_all_mods()) { fprintf(stderr, "[mods] skipped %s: not a supported build\n", n.c_str()); continue; }
+        what = "experimental unlisted";
+      } else {
+        what = am->what;
+        if (am->samp_only && !samp_enabled()) { fprintf(stderr, "[mods] skipped %s (%s): SA-MP only\n", n.c_str(), what); continue; }
+      }
       fprintf(stderr, "[mods] loading %s (%s)\n", n.c_str(), what);
       if (!guest_dll_load(rt, path, err)) return false;
       g_mods_active = true;
-      if (am->needs_shaders) g_mods_shaders = true;
+      if ((am && am->needs_shaders) || !strcasecmp(n.c_str(), "skygfx.asi") || !strcasecmp(n.c_str(), "pecore.asi")) g_mods_shaders = true;
     }
   }
   return true;

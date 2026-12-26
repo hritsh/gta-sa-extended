@@ -105,13 +105,26 @@ bool mods_setup(Runtime&, std::string& err);    // mods.cpp
 void guest_dlls_prestart(Runtime&, Thread& main);   // dll_loader.cpp
 void samp_tick(Runtime&);                           // samp.cpp
 
+static std::string select_exe(const std::string& game_dir) {
+  if (const char* env_exe = getenv("SAIF_EXE"); env_exe && *env_exe) return game_dir + "/" + env_exe;
+  // Auto-detect Project Eagle (gta_pe.exe alongside PECore.asi)
+  std::string pe_exe = game_dir + "/gta_pe.exe", pe_core = game_dir + "/PECore.asi";
+  if (FILE* f = fopen(pe_exe.c_str(), "rb")) {
+    fclose(f);
+    if (FILE* g = fopen(pe_core.c_str(), "rb")) { fclose(g); return pe_exe; }
+  }
+  return game_dir + "/gta_sa.exe";
+}
+
 bool Runtime::boot(std::string& err) {
-  if (!pe.load(game_dir + "/gta_sa.exe", err)) return false;
+  std::string exe_path = select_exe(game_dir);
+  fprintf(stderr, "[boot] loading executable: %s\n", exe_path.c_str());
+  if (!pe.load(exe_path, err)) return false;
   g.map(pe.image_base, pe.size_of_image);
   g.map(kThunkBase, kThunkSize);
   g.map(kTebArea, 0x100000);
-  g.map(0x10000000, 0x20000000);  // heap
-  g.map(0x30000000, 0x40000000);  // VirtualAlloc + thread stacks
+  g.map(0x10000000, 0x20000000);  // heap (512 MB)
+  g.map(0x30000000, 0x4d000000);  // VirtualAlloc + DLLs + thread stacks (256 MB) + overflow heap (976 MB up to 0x7d000000)
   pe.map_into(g.ptr(pe.image_base));
   apply_guest_patches(*this);
 

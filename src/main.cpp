@@ -1,3 +1,5 @@
+// Modified 2026-12-26 (saif-project-eagle fork): automatic per-profile overlay isolation and CLI flags (--allow-all-mods, --vsync, --save-dir).
+#include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
@@ -30,21 +32,45 @@ static void dump_pe(const char* path) {
   }
 }
 
+static bool is_project_eagle_dir(const std::string& dir) {
+  if (dir.empty()) return false;
+  struct stat st1{}, st2{};
+  return stat((dir + "/gta_pe.exe").c_str(), &st1) == 0 && stat((dir + "/PECore.asi").c_str(), &st2) == 0;
+}
+
+static std::string resolve_save_dir(const std::string& home, const std::string& game_dir, const std::string& cli_save_dir) {
+  if (!cli_save_dir.empty()) return cli_save_dir;
+  if (const char* env = getenv("SAIF_SAVE_DIR"); env && *env) return env;
+  if (is_project_eagle_dir(game_dir)) return home + "/Library/Application Support/saif-project-eagle";
+  return home + "/Library/Application Support/saif";
+}
+
 int main(int argc, char** argv) {
   if (argc >= 3 && !strcmp(argv[1], "--dump-pe")) { dump_pe(argv[2]); return 0; }
   std::string home = getenv("HOME") ? getenv("HOME") : ".";
-  log_start(home + "/Library/Application Support/saif");
-  analytics_start(home + "/Library/Application Support/saif");
-  atexit([] { analytics_close("exit", 0); });   // launcher quit, Cmd-Q, exit(); no-op if already closed
   // Started from Finder/Dock (no folder argument; macOS may add -psn_*): show the launcher window.
-  std::string game_dir;
+  std::string game_dir, cli_save_dir;
   int opt_from = 2;
-  if (argc < 2 || !strncmp(argv[1], "-psn", 4) || !strncmp(argv[1], "-NS", 3)) {
+  bool gui_mode = (argc < 2 || !strncmp(argv[1], "-psn", 4) || !strncmp(argv[1], "-NS", 3));
+  if (!gui_mode) {
+    game_dir = argv[1];
+    for (int i = opt_from; i < argc; i++) {
+      if (!strcmp(argv[i], "--allow-all-mods")) setenv("SAIF_ALLOW_ALL_MODS", "1", 1);
+      if (!strcmp(argv[i], "--vsync")) setenv("GTA_VSYNC", "1", 1);
+      if (!strncmp(argv[i], "--save-dir=", 11)) cli_save_dir = argv[i] + 11;
+    }
+  }
+  std::string save_dir = resolve_save_dir(home, game_dir, cli_save_dir);
+  log_start(save_dir);
+  analytics_start(save_dir);
+  atexit([] { analytics_close("exit", 0); });   // launcher quit, Cmd-Q, exit(); no-op if already closed
+  if (gui_mode) {
     if (!launcher_run(game_dir)) { analytics_close("launcher_closed", 0); return 0; }
     opt_from = argc;
-  } else game_dir = argv[1];
+    save_dir = resolve_save_dir(home, game_dir, cli_save_dir);
+  }
   log_game_info(game_dir);
-  Runtime rt(game_dir, home + "/Library/Application Support/saif");
+  Runtime rt(game_dir, save_dir);
   std::string dev_sock = getenv("GTA_DEV_SOCKET") ? getenv("GTA_DEV_SOCKET") : "";   // dev control server, see docs/DEBUGGING.md
   for (int i = opt_from; i < argc; i++) {
     if (!strcmp(argv[i], "--trace")) rt.trace = true;

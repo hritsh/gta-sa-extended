@@ -1,3 +1,4 @@
+// Modified 2026-12-26 (saif-project-eagle fork): Project Eagle detection, opt-in unlisted plugins toggle, isolated profile folder links.
 // Native AppKit launcher shown when the app is started without arguments: pick the GTA: San Andreas folder, press Launch Game.
 // Runs in-process before SDL is initialised; returning true hands the chosen folder to the runtime on the same (main) thread.
 #import <Cocoa/Cocoa.h>
@@ -18,16 +19,34 @@
 namespace gta { void mods_scan(const std::string& game_dir, std::vector<std::string>& supported, std::vector<std::string>& unsupported); }
 
 static NSString* const kWebsiteURL = @"https://saif-runtime.github.io/";
+static NSString* const kForkRepoURL = @"https://github.com/hritsh/saif-project-eagle";
 static NSString* const kGameDirKey = @"GameDirectory";
+static NSString* const kAllowUnlistedKey = @"AllowUnlistedMods";
 static const off_t kKnownExeSize = 14383616;   // v1.0 US build, the only one analysed so far
 
-// Case-insensitive lookup of gta_sa.exe in `dir`; returns its size, or -1 if missing.
+static bool has_file_ci(const std::string& dir, const char* name) {
+  DIR* d = opendir(dir.c_str());
+  if (!d) return false;
+  bool found = false;
+  while (dirent* e = readdir(d)) {
+    if (!strcasecmp(e->d_name, name)) { found = true; break; }
+  }
+  closedir(d);
+  return found;
+}
+
+static bool is_project_eagle_folder(const std::string& dir) {
+  return !dir.empty() && has_file_ci(dir, "gta_pe.exe") && has_file_ci(dir, "PECore.asi");
+}
+
+// Case-insensitive lookup of gta_pe.exe (Project Eagle) or gta_sa.exe in `dir`; returns its size, or -1 if missing.
 static off_t find_exe_size(const std::string& dir) {
+  const char* target = is_project_eagle_folder(dir) ? "gta_pe.exe" : "gta_sa.exe";
   DIR* d = opendir(dir.c_str());
   if (!d) return -1;
   off_t size = -1;
   while (dirent* e = readdir(d)) {
-    if (strcasecmp(e->d_name, "gta_sa.exe")) continue;
+    if (strcasecmp(e->d_name, target)) continue;
     struct stat st;
     if (!stat((dir + "/" + e->d_name).c_str(), &st)) size = st.st_size;
     break;
@@ -228,6 +247,8 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
 @property(strong) NSWindow* modsSheet;
 @property(strong) NSButton* startButton;
 @property(strong) NSButton* multiplayerButton;
+@property(strong) NSButton* allowUnlistedCheck;
+@property BOOL isProjectEagle;
 @property(strong) NSWindow* mpWindow;
 @property(strong) NSTableView* serverTable;
 @property(strong) NSTextField* nicknameField;
@@ -283,44 +304,50 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
 }
 
 - (void)build {
-  NSRect frame = NSMakeRect(0, 0, 520, 360);
+  NSRect frame = NSMakeRect(0, 0, 520, 396);
   self.window = [[NSWindow alloc] initWithContentRect:frame
                                             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
                                               backing:NSBackingStoreBuffered
                                                 defer:NO];
-  self.window.title = @"Saif";
+  self.window.title = @"Saif Eagle";
   self.window.delegate = self;
   self.window.titlebarAppearsTransparent = YES;
   self.window.movableByWindowBackground = YES;
   NSView* v = self.window.contentView;
 
-  NSImageView* icon = [[NSImageView alloc] initWithFrame:NSMakeRect(220, 252, 80, 80)];
+  NSImageView* icon = [[NSImageView alloc] initWithFrame:NSMakeRect(220, 288, 80, 80)];
   icon.image = NSApp.applicationIconImage;
   [v addSubview:icon];
 
-  NSTextField* title = [self label:@"Saif Runtime v" SAIF_VERSION size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 216, 480, 28)];
+  NSTextField* title = [self label:@"Saif Eagle (v" SAIF_VERSION @")" size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 252, 480, 28)];
   title.alignment = NSTextAlignmentCenter;
   [v addSubview:title];
   NSButton* web = [NSButton buttonWithTitle:@"" target:self action:@selector(openWebsite:)];
   web.bezelStyle = NSBezelStyleHelpButton;
   web.toolTip = @"Open the Saif website";
   CGFloat tw = [title.stringValue sizeWithAttributes:@{NSFontAttributeName : title.font}].width;
-  web.frame = NSMakeRect(260 + tw / 2 + 8, 218, 24, 24);
+  web.frame = NSMakeRect(260 + tw / 2 + 8, 254, 24, 24);
   [v addSubview:web];
-  NSTextField* sub = [self label:@"Native macOS runtime for GTA: San Andreas." size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(20, 196, 480, 18)];
+  NSTextField* sub = [self label:@"Experimental Project Eagle fork of Saif Runtime for Apple Silicon." size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(20, 232, 480, 18)];
   sub.alignment = NSTextAlignmentCenter;
   [v addSubview:sub];
 
-  [v addSubview:[self label:@"GAME FOLDER" size:11 weight:NSFontWeightSemibold color:NSColor.secondaryLabelColor frame:NSMakeRect(40, 160, 300, 16)]];
-  self.pathLabel = [self label:@"" size:13 weight:NSFontWeightRegular color:NSColor.labelColor frame:NSMakeRect(40, 128, 330, 30)];
+  [v addSubview:[self label:@"GAME FOLDER" size:11 weight:NSFontWeightSemibold color:NSColor.secondaryLabelColor frame:NSMakeRect(40, 196, 300, 16)]];
+  self.pathLabel = [self label:@"" size:13 weight:NSFontWeightRegular color:NSColor.labelColor frame:NSMakeRect(40, 164, 330, 30)];
   self.pathLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
   self.pathLabel.maximumNumberOfLines = 2;
   [v addSubview:self.pathLabel];
   NSButton* choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(choose:)];
-  choose.frame = NSMakeRect(380, 130, 100, 28);
+  choose.frame = NSMakeRect(380, 166, 100, 28);
   [v addSubview:choose];
 
   self.checkViews = [NSMutableArray array];
+
+  self.allowUnlistedCheck = [NSButton checkboxWithTitle:@"Allow unlisted plugins (opt-in, required for Project Eagle)" target:self action:@selector(toggleAllowUnlisted:)];
+  self.allowUnlistedCheck.frame = NSMakeRect(40, 82, 440, 20);
+  self.allowUnlistedCheck.font = [NSFont systemFontOfSize:12];
+  self.allowUnlistedCheck.state = [NSUserDefaults.standardUserDefaults boolForKey:kAllowUnlistedKey] ? NSControlStateValueOn : NSControlStateValueOff;
+  [v addSubview:self.allowUnlistedCheck];
 
   self.multiplayerButton = [NSButton buttonWithTitle:@"Multiplayer" target:self action:@selector(openMultiplayer:)];
   self.multiplayerButton.frame = NSMakeRect(60, 30, 190, 40);
@@ -375,32 +402,39 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
     if (link) a[NSLinkAttributeName] = [NSURL URLWithString:link];
     [credits appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:a]];
   };
-  add(@"Run GTA: San Andreas natively on Apple Silicon.\n", nil);
-  add(@"Author: ", nil);
+  add(@"Experimental Project Eagle compatibility fork of Saif Runtime.\n", nil);
+  add(@"Upstream Saif author: ", nil);
   add(@"@musa11971", @"https://github.com/musa11971");
+  add(@"  ·  Fork: ", nil);
+  add(@"@hritsh", kForkRepoURL);
   add(@"\n", nil);
-  add(@"Website", kWebsiteURL);
+  add(@"Saif Website", kWebsiteURL);
   add(@"  ·  ", nil);
-  add(@"Report an issue", @"https://github.com/saif-runtime/saif-runtime/issues");
+  add(@"Fork Issues", [kForkRepoURL stringByAppendingString:@"/issues"]);
   [NSApp orderFrontStandardAboutPanelWithOptions:@{
-    @"ApplicationName" : @"Saif Runtime",
+    @"ApplicationName" : @"Saif Eagle",
     @"ApplicationVersion" : @SAIF_VERSION,
     @"Version" : @"",
     @"Credits" : credits,
   }];
 }
 
-// Opens (creating if needed) a folder under ~/Library/Application Support/saif in Finder.
-static void open_support_folder(NSString* sub) {
-  NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/saif"];
+// Opens (creating if needed) a folder under the active profile's Application Support directory in Finder.
+static void open_support_folder(NSString* baseName, NSString* sub) {
+  NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:[@"Library/Application Support" stringByAppendingPathComponent:baseName]];
   if (sub.length) dir = [dir stringByAppendingPathComponent:sub];
   [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:dir]];
 }
 
-- (void)openSaves:(id)sender { open_support_folder(@"overlay/Users/player/Documents/GTA San Andreas User Files"); }
-- (void)openGallery:(id)sender { open_support_folder(@"overlay/Users/player/Documents/GTA San Andreas User Files/Gallery"); }
-- (void)openDataFolder:(id)sender { open_support_folder(@""); }
+- (NSString*)activeSupportDirName { return self.isProjectEagle ? @"saif-project-eagle" : @"saif"; }
+- (void)openSaves:(id)sender {
+  open_support_folder([self activeSupportDirName], self.isProjectEagle ? @"overlay/Users/player/Documents/PE User Files" : @"overlay/Users/player/Documents/GTA San Andreas User Files");
+}
+- (void)openGallery:(id)sender {
+  open_support_folder([self activeSupportDirName], self.isProjectEagle ? @"overlay/Users/player/Documents/PE User Files/Gallery" : @"overlay/Users/player/Documents/GTA San Andreas User Files/Gallery");
+}
+- (void)openDataFolder:(id)sender { open_support_folder([self activeSupportDirName], @""); }
 
 - (void)showLog:(id)sender {
   NSString* path = @(gta::log_path().c_str());
@@ -421,22 +455,30 @@ static void open_support_folder(NSString* sub) {
 }
 
 - (void)reportIssue:(id)sender {
-  [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/saif-runtime/saif-runtime/issues"]];
+  [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[kForkRepoURL stringByAppendingString:@"/issues"]]];
+}
+
+- (void)toggleAllowUnlisted:(id)sender {
+  BOOL on = self.allowUnlistedCheck.state == NSControlStateValueOn;
+  [NSUserDefaults.standardUserDefaults setBool:on forKey:kAllowUnlistedKey];
+  [self renderChecklist];
 }
 
 - (void)setGameDir:(NSString*)dir {
   _gameDir = [dir copy];
+  self.isProjectEagle = dir.length && is_project_eagle_folder(dir.UTF8String);
   off_t size = dir.length ? find_exe_size(dir.UTF8String) : -1;
   BOOL ok = size >= 0;
   self.pathLabel.stringValue = dir.length ? [dir stringByAbbreviatingWithTildeInPath] : @"No folder selected";
   self.pathLabel.textColor = dir.length ? NSColor.labelColor : NSColor.tertiaryLabelColor;
   self.startButton.enabled = ok;
-  self.multiplayerButton.enabled = ok;
+  self.multiplayerButton.enabled = ok && !self.isProjectEagle;
   // Checklist: game folder, then the supported / unsupported mods Saif would load or skip.
-  if (!dir.length) { self.gameGood = NO; self.gameText = @"Choose the folder where GTA: San Andreas is installed"; }
-  else if (!ok) { self.gameGood = NO; self.gameText = @"No gta_sa.exe found in this folder"; }
+  if (!dir.length) { self.gameGood = NO; self.gameText = @"Choose your GTA: San Andreas or Project Eagle folder"; }
+  else if (!ok) { self.gameGood = NO; self.gameText = @"No gta_sa.exe or gta_pe.exe found in this folder"; }
+  else if (self.isProjectEagle) { self.gameGood = YES; self.gameText = @"Project Eagle detected (isolated profile: saif-project-eagle)"; }
   else if (size != kKnownExeSize) { self.gameGood = NO; self.gameText = @"Unsupported gta_sa.exe (only the v1.0 US build is tested)"; }
-  else { self.gameGood = YES; self.gameText = @"Valid game folder"; }
+  else { self.gameGood = YES; self.gameText = @"Valid GTA: San Andreas folder (v1.0 US)"; }
   NSMutableArray* good = [NSMutableArray array];
   NSMutableArray* bad = [NSMutableArray array];
   if (ok) {
@@ -458,11 +500,15 @@ static void open_support_folder(NSString* sub) {
   std::vector<Row> rows;
   rows.push_back({self.gameGood, self.gameText, 0});
   NSUInteger ng = self.modsGood.count, nb = self.modsBad.count;
+  BOOL allowUnlisted = self.allowUnlistedCheck.state == NSControlStateValueOn;
   if (ng) rows.push_back({YES, [NSString stringWithFormat:@"%lu supported mod%s detected", (unsigned long)ng, ng == 1 ? "" : "s"], 1});
-  if (nb) rows.push_back({NO, [NSString stringWithFormat:@"%lu unsupported mod%s detected (will be skipped)", (unsigned long)nb, nb == 1 ? "" : "s"], 2});
+  if (nb) {
+    if (allowUnlisted) rows.push_back({YES, [NSString stringWithFormat:@"%lu unlisted plugin%s enabled (opt-in)", (unsigned long)nb, nb == 1 ? "" : "s"], 2});
+    else rows.push_back({NO, [NSString stringWithFormat:@"%lu unlisted plugin%s detected (skipped unless enabled below)", (unsigned long)nb, nb == 1 ? "" : "s"], 2});
+  }
   for (size_t i = 0; i < rows.size(); i++) {
     const Row& r = rows[i];
-    CGFloat y = 107 - 16 * i;
+    CGFloat y = 143 - 16 * i;
     NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(40, y, 14, 14)];
     iv.imageScaling = NSImageScaleProportionallyUpOrDown;
     iv.image = [NSImage imageWithSystemSymbolName:r.good ? @"checkmark.circle.fill" : @"xmark.circle.fill" accessibilityDescription:nil];
@@ -547,6 +593,8 @@ static void open_support_folder(NSString* sub) {
 }
 
 - (void)start:(id)sender {
+  if (self.allowUnlistedCheck.state == NSControlStateValueOn) setenv("SAIF_ALLOW_ALL_MODS", "1", 1);
+  else unsetenv("SAIF_ALLOW_ALL_MODS");
   self.started = YES;
   [self.window orderOut:nil];
   [NSApp stop:nil];
