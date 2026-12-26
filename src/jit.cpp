@@ -967,6 +967,28 @@ struct Tr {
         st(o[0], 10);
         return true;
       }
+      case X86_INS_PUSHAL: {
+        if (in->size != 1 || in->bytes[0] != 0x60) return false;
+        a.mov_r(10, G(ESP_G));
+        a.sub_imm(G(ESP_G), G(ESP_G), 32);
+        for (int r = 0; r < 8; r++) {
+          int off = (7 - r) * 4;
+          if (off == 0) a.str_w(G(r), XB, G(ESP_G));
+          else { a.add_imm(11, G(ESP_G), off); a.str_w(r == ESP_G ? 10 : G(r), XB, 11); }
+        }
+        return true;
+      }
+      case X86_INS_POPAL: {
+        if (in->size != 1 || in->bytes[0] != 0x61) return false;
+        for (int r = 7; r >= 0; r--) {
+          if (r == ESP_G) continue;
+          int off = (7 - r) * 4;
+          if (off == 0) a.ldr_w(G(r), XB, G(ESP_G));
+          else { a.add_imm(11, G(ESP_G), off); a.ldr_w(G(r), XB, 11); }
+        }
+        a.add_imm(G(ESP_G), G(ESP_G), 32);
+        return true;
+      }
       case X86_INS_LEAVE: a.mov_r(G(ESP_G), G(5)); a.ldr_w(G(5), XB, G(ESP_G)); a.add_imm(G(ESP_G), G(ESP_G), 4); return true;
       case X86_INS_ADD: return alu(ADD, in);
       case X86_INS_SUB: return alu(SUB, in);
