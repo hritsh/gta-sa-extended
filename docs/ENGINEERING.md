@@ -1,0 +1,76 @@
+# Engineering Notes — Saif Eagle Fork Additions
+
+This document details the runtime modifications added on top of upstream [Saif Runtime](https://github.com/saif-runtime/saif-runtime) (`v3.0.5`, commit `cae7049`) to support **Project Eagle v1.3** and **`Project2DFX 2026-12-12`** on Apple Silicon.
+
+Where an implementation is partial, stubbed, or uses a cooperative-scheduler workaround rather than exact Windows semantics, those limitations are documented explicitly below.
+
+---
+
+## 1. `VirtualQuery` `MEM_FREE` Reporting (`src/guest.h`, `src/guest.cpp`, `src/win32_kernel.cpp`)
+
+- **Problem:** `III.VC.SA.LimitAdjuster.asi` (Open Limit Adjuster, bundled with `Project2DFX 2026-12-12`) uses SafetyHook (`SafetyHookInline::create`) to hook `CPools::Initialise` (`0x550f10`) and `CPool<CDummy>::New` (`0x532630`). SafetyHook searches virtual memory with `VirtualQuery` for a `MEM_FREE` (`0x10000`) region to allocate a trampoline via `VirtualAlloc`. Upstream Saif reported `State = MEM_COMMIT` (`0x1000`) for every address, causing SafetyHook to scan ~205,000 pages on startup and silently skip `CPools::Initialise`, leaving `ms_pDummyPool` at 2,500 slots and crashing at `0x00538103`.
+- **Change:**
+  - Exposed `Guest::vm_top()` and `Guest::kVmEnd`.
+  - Updated `Guest::virtual_alloc(addr, size)` to advance `vm_top_` when an explicit `addr` falls inside `[vm_top_, kHeap2Base)` so subsequent allocations do not collide.
+  - Updated `VirtualQuery` to report `[rt.g.vm_top(), Guest::kVmEnd)` as `State = MEM_FREE` (`0x10000`), `AllocationBase = 0`, `Protect = PAGE_NOACCESS` (`0x01`), `Type = 0`, while keeping committed heap and module regions contiguous and `MEM_COMMIT`.
+- **Observed Effect:** `VirtualQuery` calls on startup dropped from ~205k to negligible, `DummyPool` expanded cleanly to 20,000 slots (`2,860` used), and all five allowlisted vanilla mods ran without crashing.
+
+---
+
+## 2. Metal Shader Translation for `D3DSIO_TEXLDD` (`src/d3dshader.cpp`)
+
+- **Problem:** Project Eagle shaders triggered `[shader] ps 551/533: not translated: unsupported opcode 93`.
+- **Change:** Added D3D9 Shader Model 3.0 opcode `93` (`D3DSIO_TEXLDD`, 1 destination, 4 source operands: `coord, sampler, ddx, ddy`) translating to Metal `tN.sample(sN, (coord).xy, gradient2d((ddx).xy, (ddy).xy))` and `gradientcube(...)` for cubemap samplers.
+- **Observed Effect:** Eliminated all untranslated pixel shader warnings during Project Eagle startup and gameplay.
+
+---
+
+## 3. Native ARM64 JIT Codegen for 32-bit `PUSHAD` / `POPAD` (`src/jit.cpp`)
+
+- **Problem:** ASI hook trampolines in Project Eagle executed 32-bit `pushad` (`0x60`) and `popad` (`0x61`) hundreds of thousands of times during gameplay, falling back to Unicorn on every call.
+- **Change:** Added direct ARM64 translation for `X86_INS_PUSHAL` (`in->size == 1 && in->bytes[0] == 0x60`) and `X86_INS_POPAL` (`in->size == 1 && in->bytes[0] == 0x61`), preserving the exact Intel SDM stack ordering (`EAX, ECX, EDX, EBX, original_ESP, EBP, ESI, EDI`) and skipping `ESP` restore on `POPAD`. 16-bit operand-size prefixed `pusha`/`popa` (`0x66`) remain on the Unicorn fallback.
+- **Observed Effect:** Gameplay JIT fallbacks dropped from `654,153` to `185,875` (-72%), lifting measured M1 Pro Project Eagle steady-state gameplay from `62.6` to `~80–82 FPS` (`frame_ms_max` down from `28.8 ms` to `13.2–18.4 ms`). `a64_test` continues passing `134/134`.
+
+---
+
+## 4. Win32 Threadpool Work & Extended Sync APIs (`src/win32_pe_eagle.cpp`)
+
+- **Problem:** Placing a waypoint on the Project Eagle pause map invokes `PECore.asi`'s `Gps::RequestRouteIfNeeded` via MSVC `std::async`, which called unimplemented `kernel32!CreateThreadpoolWork`.
+- **Implementation:**
+  - Implemented `CreateThreadpoolWork`, `SubmitThreadpoolWork`, `WaitForThreadpoolWorkCallbacks`, `CloseThreadpoolWork`, and `TrySubmitThreadpoolCallback`.
+  - Each submitted work item allocates a 16-byte guest record `{fn, ctx, work_id, is_simple}` and launches a cooperative guest thread (`rt.new_thread`) entering a shared 32-bit x86 stdcall trampoline that calls `pfnwk(1, ctx, work)` (or `pfns(1, ctx)`) and then invokes host thunk `saif_pe!TpWorkDone` to decrement the active count and free the record.
+  - Implemented real `KObj` handles for `CreateEventExW` and `CreateSemaphoreExW`.
+- **Known Limitations & Incomplete Semantics:**
+  - `PTP_CALLBACK_INSTANCE` passed to callbacks is a dummy non-null sentinel (`1`), not a full Windows callback instance structure; `FreeLibraryWhenCallbackReturns` is a no-op and `CallbackMayRunLong` always returns `1`.
+  - `PTP_CALLBACK_ENVIRON` (`pcbe`) custom pools, cleanup groups, and priority settings are ignored.
+  - `WaitForThreadpoolWorkCallbacks` ignores `fCancelPendingCallbacks` (all submitted callbacks already spawn immediately and run to completion).
+  - `CreateEventExW` / `CreateSemaphoreExW` ignore security attributes, object names (no cross-handle name lookup), and access masks.
+  - `CreateThreadpoolTimer` / `SetThreadpoolTimer` / `WaitForThreadpoolTimerCallbacks` / `CloseThreadpoolTimer` and `CreateThreadpoolWait` / `SetThreadpoolWait` / `WaitForThreadpoolWaitCallbacks` / `CloseThreadpoolWait` are **non-firing handle stubs** (they return valid dummy IDs and succeed without scheduling timers or wait callbacks); sufficient for MSVC ConcRT / `discord-rpc` initialization, but plugins relying on real threadpool timers/waits are not yet supported.
+
+---
+
+## 5. Cooperative-Scheduler `Sleep(0)` Workaround (`src/win32_kernel.cpp`)
+
+- **Problem:** Under Saif's single-threaded cooperative guest scheduler, a background plugin thread spinning on `WaitForSingleObject(h, 0)` + `GetModuleHandleW(...)` + `Sleep(0)` remained immediately `Ready` on every `rt.yield()`, executing ~9.9 million loop iterations during Project Eagle startup and causing noticeable loading stalls.
+- **Workaround vs. Windows Semantics:**
+  - On real Windows, `Sleep(0)` relinquishes the remainder of the current thread's time slice to any equal-priority ready thread and returns immediately if none is runnable (it does **not** enforce a 1 ms delay).
+  - As a pragmatic cooperative-scheduler mitigation, non-main guest threads (`rt.cur->id != 1000`) calling `Sleep(0)` now block for **1 ms** (`rt.block_until([] { return false; }, 1)`), while the main thread (`id == 1000`) retains immediate `rt.yield()`.
+  - **Trade-off:** Slashed startup `Sleep` calls from `9.94M` to `11.4k` (870× fewer) and total session API calls by 70%, at the cost of capping background `Sleep(0)` polling loops to 1,000 Hz.
+
+---
+
+## 6. Project Eagle Loader, UCRT/GDI+ Compatibility & Memory Layout
+
+- **Guest Heap Expansion (`src/guest.h`, `src/runtime.cpp`):** Expanded the overflow heap arena from `0x60000000..0x70000000` (256 MB) to `0x40000000..0x7d000000` (976 MB), providing **1.45 GB** total <2 GB guest heap capacity while consuming host RAM only for pages touched.
+- **Deferred Post-CRT `DllMain` (`src/dll_loader.cpp`, `src/win32_kernel.cpp`):** Under `SAIF_ALLOW_ALL_MODS=1`, ASI `DllMain`s are deferred until the executable's first `GetCommandLineA` call (after `_heap_init` and `_mtinit`), chained on the main thread via `rt.jump_to()` + `DllInitNextDeferred` so helper threads created during `DllMain` (such as `PECore`'s splash window) can be scheduled normally.
+- **`ntdll!LdrRegisterDllNotification` (`src/dll_loader.cpp`, `src/mods.cpp`, `src/win32_pe_eagle.cpp`):** Dispatches real `LDR_DLL_NOTIFICATION_REASON_LOADED` callbacks after `guest_dll_load` and before `DllMain`, allowing Project Eagle's `CLEO.asi` hybrid loader to populate its export trampoline table when `cleo5.dll` maps.
+- **UCRT & Win32/GDI+ Compatibility (`src/dll_loader.cpp`, `src/win32_pe_eagle.cpp`, `src/win32_kernel.cpp`):**
+  - Redirected `api-ms-win-crt-*`, `ucrtbase`, and `vcruntime140` imports to `msvcrt` with ~20 UCRT startup/stdio helpers (`__stdio_common_vsprintf` is minimal/literal-copy and does not implement full printf formatting).
+  - Mapped minimal 16 KB `MZ`/`PE` headers for synthetic HLE module handles so PE header inspectors (`DllTricks.dll`) do not fault.
+  - Added 30 GDI+ Flat API stubs with verified stdcall argument counts (no-op drawing stubs so `PECore`'s splash window proceeds cleanly without rendering a separate Win32 splash).
+  - Added stubs for `SetProcessDEPPolicy` (returns `1`), `GetCurrentPackageId` (returns `15700` = `APPMODEL_ERROR_NO_PACKAGE`), `ReadDirectoryChangesW` (returns `0`), and `Thread32First`/`Next` (returns `0`).
+- **`patches.cpp`:** Matched `saif!StrICmp` at both v1.0 US (`0x82abc0`) and v1.0 EU (`0x82ac00`), and disabled only `saif!GetAnimBlock` under `SAIF_ALLOW_ALL_MODS` because Fastman92 Limit Adjuster relocates `CAnimManager::ms_aAnimBlocks`.
+- **Singleplayer Plugin Policy & Isolation (`src/mods.cpp`, `src/main.cpp`, `src/launcher.mm`):**
+  - Unrestricted plugin loading is strictly opt-in (`--allow-all-mods`, `SAIF_ALLOW_ALL_MODS=1`, or launcher checkbox OFF by default).
+  - Multiplayer-only SA-MP/S&SMP plugins (`ssmptw.asi`, `ssmp-rpc.asi`, `samp_grass.asi`, `SAMPGraphicRestore.asi`, `MiTurboFix.asi`) are skipped when `!samp_enabled()`.
+  - Project Eagle folders (`gta_pe.exe` + `PECore.asi`) automatically isolate overlays, logs, and saves under `~/Library/Application Support/saif-project-eagle/`.

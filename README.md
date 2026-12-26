@@ -1,65 +1,172 @@
-<img src=".github/icon.png" width="100" />
+<div align="center">
 
-![GitHub Release](https://img.shields.io/github/v/release/saif-runtime/saif-runtime)
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/saif-runtime/saif-runtime/total)
+<img src=".github/icon.png" width="92" alt="Saif Icon" />
 
-## Saif: native macOS runtime for GTA:SA
+# Saif Eagle
 
-Saif is a purpose-built runtime that plays your own copy of GTA: San Andreas on Apple Silicon. No Wine, no CrossOver, no virtual machine, no paid software.
+**Experimental Apple Silicon compatibility fork of [Saif Runtime](https://github.com/saif-runtime/saif-runtime) for GTA: San Andreas and [Project Eagle v1.3](https://www.projecteaglemod.games/).**
 
-- ✅ Tuned for GTA:SA, so the CPU and GPU paths are optimised directly
-- ✅ Free: no subscriptions, no Windows licence, no VM to configure
-- ✅ Lightweight app with a simple launcher: pick your game folder, press Launch
-- ✅ Widescreen, ultrawide and borderless fullscreen supported
+Run vanilla GTA: San Andreas, enhanced vanilla with the five supported mods, and the 20-city Project Eagle v1.3 total conversion natively on macOS ARM64 & Apple Metal — no Wine, CrossOver, Rosetta, or VMs.
 
-This repository hosts the source code, releases and issue tracker for Saif.
+[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
+[![macOS: Apple Silicon](https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-black.svg)](#requirements)
+[![Graphics: Apple Metal](https://img.shields.io/badge/Graphics-Apple%20Metal-orange.svg)](#architecture)
+[![Upstream Base: Saif v3.0.5](https://img.shields.io/badge/Upstream%20Base-Saif%20v3.0.5-brightgreen.svg)](https://github.com/saif-runtime/saif-runtime)
 
-For more information and setup, visit https://saif-runtime.github.io/.
+</div>
 
-> ⚠️ Note: GTA:SA game files are not included.
-> Saif is an independent project and is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
-> Grand Theft Auto and San Andreas are trademarks of their respective owners. You must own a legitimate copy of the game.
+> **About this fork:** Saif Eagle is an **experimental compatibility extension** of [Saif Runtime](https://github.com/saif-runtime/saif-runtime) by [@musa11971](https://github.com/musa11971) — **not** an independently developed GTA engine. Upstream Saif provides the PE loader, x86-to-ARM64 JIT, Metal Direct3D 9 renderer, audio/input backends, and native macOS launcher. This fork adds targeted Win32, JIT, Metal shader, memory allocator, and profile-isolation support required by Project Eagle v1.3 and `Project2DFX 2026-12-12`.
+>
+> **No game files included:** This repository and its releases contain **zero** GTA: San Andreas or Project Eagle game files, executables, or assets. You must provide your own legitimate PC copy of GTA: San Andreas (v1.0 US) and download Project Eagle directly from its official site.
 
-## How it works
-`gta_sa.exe` is a 32-bit x86 Windows program. macOS on Apple Silicon cannot run it directly. Instead of emulating all of Windows, this project is a purpose-built **high-level-emulation runtime** for this one game:
+---
 
-- loads the original PE executable into a 32-bit guest address space,
-- runs its x86 code through a custom x86-32 to ARM64 JIT with Unicorn as the fallback for the few instructions it does not translate and as the test oracle,
-- implements only the ~300 Windows APIs the game actually uses (kernel32, user32, ...) on the host,
-- implements the game's DirectX interfaces (Direct3D 9, DirectSound, DirectInput, DirectDraw probe, DirectShow movies) on native macOS technology (Metal, CoreAudio via SDL, SDL input).
+## Screenshots (Apple M1 Pro, Native Metal)
 
-The game directory is **read-only**: nothing is ever written there. Saves, settings and other writes go to `~/Library/Application Support/saif/overlay/`.
+| Liberty City — Vespucci Park | Vice City — Vice Beach |
+| :---: | :---: |
+| ![Liberty City Vespucci Park](docs/screenshots/01-liberty-city.jpg) | ![Vice City Vice Beach](docs/screenshots/02-vice-city.jpg) |
+| **Los Santos — Grove Street** | **Las Venturas — The Strip** |
+| ![Los Santos Grove Street](docs/screenshots/03-los-santos.jpg) | ![Las Venturas The Strip](docs/screenshots/04-las-venturas.jpg) |
+| **Full Interconnected World Map** | **Map View & GPS Waypoint** |
+| ![Project Eagle Full World Map](docs/screenshots/05-full-world-map.jpg) | ![Project Eagle Map GPS Waypoint](docs/screenshots/06-world-map-gps.jpg) |
 
-## Building from source
+---
+
+## What Saif Eagle Offers
+
+- **Vanilla GTA: San Andreas** — full upstream Saif compatibility with strict SHA-256 mod allowlisting enabled by default.
+- **Enhanced Vanilla (All 5 Supported Mods)** — runs `SilentPatch`, `SkyGfx`, `Widescreen Fix`, `CLEO 5`, and **`Project2DFX 2026-12-12`** (`III.VC.SA.LimitAdjuster.asi`, fixed via `VirtualQuery` `MEM_FREE` reporting).
+- **Project Eagle v1.3 (Experimental, Opt-In)** — boots `gta_pe.exe` and its 21 singleplayer plugins (including Fastman92 Limit Adjuster, `PECore.asi` with map right-click GPS routing, `CLEO 5`, `ModLoader`, and Lua HUD) in an automatically isolated profile.
+- **Automatic Save & Config Isolation** — game folders stay read-only; vanilla saves go to `~/Library/Application Support/saif/overlay/`, while Project Eagle automatically uses `~/Library/Application Support/saif-project-eagle/overlay/`.
+- **Coexists with Official Saif.app** — uses its own macOS bundle identifier (`io.github.hritsh.saif-eagle`) and preferences so your official `/Applications/Saif.app` installation is never modified.
+
+---
+
+## Quick Start & Installation
 
 ### Requirements
-- Apple Silicon Mac (developed on M1 Max, macOS 27), Xcode command line tools, CMake >= 3.24, Ninja.
-- A legitimate, complete Windows install of GTA: San Andreas. Only **v1.0 US (`gta_sa.exe`, 14,383,616 bytes)** has been analysed so far. No game files are in this repo or ever will be.
+- **Apple Silicon Mac** (`arm64`) running **macOS 13.0 or later** *(tested on M1 Pro 16 GB, macOS 27.2.1)*
+- A legitimate Windows install of **GTA: San Andreas v1.0 US** (`gta_sa.exe`, `14,383,616` bytes)
+- *(Optional, for Project Eagle)* Official **Project Eagle v1.3** release from [projecteaglemod.games](https://www.projecteaglemod.games/)
 
-### Build and run
-```bash
-cmake -S . -B build -G Ninja      # first configure fetches Unicorn, Capstone, SDL3 (a few minutes)
+### Option 1: Download the Experimental Pre-Release App
+1. Download `Saif-Eagle-*-macOS-arm64.zip` from [Releases](https://github.com/hritsh/saif-project-eagle/releases) and copy `Saif Eagle.app` to `/Applications`.
+2. Because this pre-release is **ad-hoc signed** (not Apple Developer ID notarized), remove the Gatekeeper quarantine attribute once before opening:
+   ```zsh
+   xattr -dr com.apple.quarantine "/Applications/Saif Eagle.app"
+   ```
+3. Open **Saif Eagle.app**:
+   - **Vanilla / Enhanced Vanilla:** Select your GTA:SA folder, leave **"Allow unlisted plugins"** **unchecked**, and click **Launch Singleplayer**.
+   - **Project Eagle v1.3:** Select your Project Eagle folder, check **"Allow unlisted plugins (opt-in, required for Project Eagle)"**, and click **Launch Singleplayer**.
+
+### Option 2: Build from Source
+```zsh
+git clone https://github.com/hritsh/saif-project-eagle.git
+cd saif-project-eagle
+cmake -S . -B build -G Ninja
 ninja -C build saif-core
-./build/saif-core /path/to/gtasa            # run
-./build/saif-core /path/to/gtasa --trace    # log every emulated API call
-./build/saif-core /path/to/gtasa --watch    # once a second: guest EIP + hottest APIs
-./build/saif-core --dump-pe /path/to/gtasa/gta_sa.exe
-./build/saif-disasm /path/to/gtasa/gta_sa.exe 824570 30   # disassemble guest VA (hex)
+
+# Vanilla or Enhanced Vanilla (strict SHA-256 allowlist, 120 Hz ProMotion VSync):
+./build/saif-core ~/Games/GTA-San-Andreas --vsync
+
+# Project Eagle v1.3 (opt-in unlisted plugins, automatic isolated profile):
+./build/saif-core ~/Games/Project-Eagle --allow-all-mods --vsync
 ```
-`GTA_TRACE_FILES=1` logs every file the game opens (guest path and host path). Dev runs use the control server (`--dev`, see the dev MCP in docs/DEBUGGING.md) to send input. Other debug flags: see [docs/DEBUGGING.md](docs/DEBUGGING.md).
 
-## Controls and display
-- Keyboard and mouse work as in the PC game (WASD, mouse look/buttons, Shift, etc.). In gameplay the mouse is captured; in menus and the pause screen the normal macOS cursor is shown and used for hovering/clicking (the game's own cursor sprite is patched out).
-- Options > Display Setup lists the fixed resolutions plus your display's native size; enable Widescreen with a matching 16:9/16:10/21:9 resolution. Choosing your exact desktop resolution switches to borderless fullscreen; Alt+Enter toggles fullscreen.
+### Recommended Project Eagle Setup Tips
+- **Avoid duplicating vanilla files on macOS (APFS Copy-on-Write):** Clone your clean GTA:SA directory with `cp -c -R` before extracting Project Eagle so unmodified base files share disk blocks on APFS:
+  ```zsh
+  cp -c -R ~/Games/GTA-San-Andreas-Vanilla ~/Games/Project-Eagle
+  ```
+- **Avoid white-screen overexposure in Vice City (`skygfx1.ini`):** Set `doRadiosity=0` in `Project-Eagle/skygfx1.ini` (and `fixShadows=1` to reduce z-fighting stripes on snowy plazas).
+- **Tune memory & restore classic PC cheat codes (`fastman92limitAdjuster_GTASA.ini`):**
+  - Set `Memory available = 1024` (recommended on 16 GB Macs).
+  - Set `Enable cheat string loader = 0` (keeping `Fix cheats typed by keyboard not working = 1`) if you want classic codes like `HESOYAM` instead of Project Eagle's custom cheat strings.
 
-## Documentation
-| Doc | Purpose |
-|---|---|
-| [docs/RELEASE.md](docs/RELEASE.md) | Build, versioning (`VERSION`), signing, notarization, step-by-step release checklist |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the runtime works, source map, key mechanisms |
-| [docs/GUIDELINES.md](docs/GUIDELINES.md) | Coding rules, safety rules, workflow |
-| [docs/DEBUGGING.md](docs/DEBUGGING.md) | Debugging playbook and lessons learned |
-| [CLAUDE.md](CLAUDE.md) | Entry point for AI-assisted development sessions |
+### Security Note: Opt-In Unlisted Plugin Loading
+Unrestricted plugin loading is **disabled by default** in both the GUI launcher and CLI. Upstream Saif uses a strict SHA-256 allowlist so unknown x86 binaries cannot run inside the guest process. Enabling **"Allow unlisted plugins"** (or passing `--allow-all-mods` / `SAIF_ALLOW_ALL_MODS=1`) executes arbitrary x86 `.asi`, `.cleo`, and `.dll` files inside the selected game folder with the same user permissions as the app. Keep it **off** for vanilla GTA:SA and only enable it for modpacks you have verified and trust.
 
-## License
-Saif is licensed under the [GNU General Public License v2.0](LICENSE) (GPL-2.0-only), which is also the license of Unicorn, one of the libraries it links. Capstone (BSD), SDL3 (zlib), stb and pl_mpeg (public domain/MIT) are compatible with it. GTA: San Andreas and the SA-MP client are not part of this project and are not covered by this license.
+---
+
+## Compatibility & Measured Results (Apple M1 Pro, 16 GB)
+
+> **Scope of testing:** Measurements below come from short, targeted automated test runs on a single **14" MacBook Pro (Apple M1 Pro, 16 GB RAM, 120 Hz ProMotion, macOS 27.2.1)** using Saif's `--dev-socket` profiler and `ps` sampling. They are **not** long-duration stability, battery/power, or cross-chip benchmarks; performance and stability on other Macs or extended sessions may vary.
+
+| Configuration | Mode | Measured FPS | Frame Time (Avg / Max) | RSS Avg | CPU Avg |
+|---|---|---:|---:|---:|---:|
+| Vanilla GTA:SA (v1.0 EU, Limiter ON) | Official Saif v3.0.5 | 25.1 FPS | 39.9 ms / — | 222 MB | 100.1% |
+| Vanilla GTA:SA (v1.0 EU, Limiter OFF) | Official Saif v3.0.5 | 130.8 FPS | 7.6 ms / 16.9 ms | 300 MB | 83.4% |
+| Enhanced Vanilla — 4 Mods *(SilentPatch, SkyGfx, Widescreen Fix, CLEO 5)* | Official Saif v3.0.5 | 223.9 FPS | 4.5 ms / 9.2 ms | 308 MB | 46.0% |
+| Enhanced Vanilla — All 5 Mods *(+ Project2DFX, uncapped)* | Saif Eagle (allowlist) | 182.9–212.3 FPS | 4.7 ms / 14.7 ms | 370 MB | 56.5% |
+| Enhanced Vanilla — All 5 Mods *(120 Hz ProMotion `--vsync`)* | Saif Eagle (allowlist) | 119.9 FPS | 8.3 ms / 9.7 ms | 367 MB | 46.4% |
+| **Project Eagle v1.3** *(all 21 SP plugins, native 1512×982)* | Saif Eagle (`--allow-all-mods`) | **~80–82 FPS** | **12.5–17.1 ms / 13.2–18.4 ms** | **753 MB** | **83.5%** |
+
+On APFS with `cp -c -R` cloning, Vanilla GTA:SA (`4.7 GB` logical) + Enhanced Vanilla + Project Eagle v1.3 (`10.0 GB` logical) share unmodified base files, keeping combined physical disk usage near ~10 GB *(actual APFS block sharing depends on file overwrites and snapshots)*.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Guest["32-bit x86 Windows Guest Space"]
+        EXE["gta_sa.exe / gta_pe.exe (v1.0 US)"]
+        ALLOW["Default: SHA-256 Allowlisted Mods<br/>SilentPatch · SkyGfx · Project2DFX · Widescreen Fix · CLEO 5"]
+        OPTIN["Opt-In (--allow-all-mods): Project Eagle v1.3<br/>Fastman92 FLA · PECore (GPS) · CLEO 5 · ModLoader · Lua HUD"]
+    end
+
+    subgraph Host["Saif Eagle Native ARM64 Host Runtime (macOS)"]
+        JIT["x86-32 → ARM64 JIT (+ PUSHAD/POPAD)<br/>Unicorn fallback oracle"]
+        WIN32["Win32 / UCRT / GDI+ / Threadpool HLE<br/>VirtualQuery MEM_FREE · LdrRegisterDllNotification · Sleep(0) throttle"]
+        METAL["D3D9 → Apple Metal Renderer<br/>+ D3DSIO_TEXLDD (opcode 93) · ProMotion VSync"]
+        VFS["Read-Only Game Dir + Isolated Overlays<br/>~/Library/Application Support/saif (Vanilla)<br/>~/Library/Application Support/saif-project-eagle (Project Eagle)"]
+    end
+
+    EXE --> JIT
+    ALLOW --> WIN32
+    OPTIN --> WIN32
+    JIT <--> WIN32
+    WIN32 --> METAL
+    WIN32 --> VFS
+```
+
+For full technical implementation notes — including ARM64 JIT `PUSHAD`/`POPAD`, `D3DSIO_TEXLDD` Metal shader translation, `VirtualQuery` SafetyHook analysis, Win32 Threadpool Work semantics and stubs, the `Sleep(0)` cooperative-scheduler workaround, and UCRT/GDI+ compatibility — see **[docs/ENGINEERING.md](docs/ENGINEERING.md)**.
+
+---
+
+## Known Issues & Limitations
+
+- **Vice City radiosity overexposure:** With Project Eagle's default `doRadiosity=1` in `skygfx1.ini`, Vice City renders overexposed/white; set `doRadiosity=0` in `skygfx1.ini`.
+- **Dynamic ped shadows on snowy plazas:** With `pedShadows=1` and `fixShadows=1`, ped shadows on flat snow meshes can appear lightly outlined; set `pedShadows=0` in `skygfx1.ini` if you prefer cleaner snow surfaces.
+- **Multiplayer plugins skipped in singleplayer:** SA-MP/S&SMP-only plugins (`ssmptw.asi`, `ssmp-rpc.asi`, `samp_grass.asi`, `SAMPGraphicRestore.asi`, `MiTurboFix.asi`) are skipped when SA-MP is inactive.
+- **BASS radio static log:** Menu startup logs one non-fatal `audio\pe\radio\static.mp3` unsupported URL message; world audio and SFX play normally.
+- **Experimental status & coverage:** Verified only on M1 Pro (16 GB, macOS 27.2.1) in short test sessions; long-play stability, full campaign/activity coverage, and other Apple Silicon models have not yet been validated.
+- **Ad-hoc signing:** Pre-release builds are ad-hoc signed with hardened runtime + `allow-jit` and require `xattr -dr com.apple.quarantine` on first run.
+
+---
+
+## Roadmap (Future Phases)
+
+- Further x86-to-ARM64 JIT instruction coverage and Metal shadow/depth-bias refinements
+- Detailed battery and power-consumption profiling across VSync and FPS modes
+- Extended multi-hour driving stability and memory-retention testing across all Project Eagle states
+- Compatibility testing across M1 / M2 / M3 / M4 Macs (8 GB – 64 GB)
+- Broader total-conversion testing (e.g. GTA Mixed, GTA Underground)
+- Improved controller/gamepad support and in-launcher profile/mod management
+- Optional graphical enhancements
+
+---
+
+## Credits, Licenses & Disclosure
+
+- **[Saif Runtime](https://github.com/saif-runtime/saif-runtime)** by **[@musa11971](https://github.com/musa11971)** — upstream runtime and native launcher (GPL-2.0-only).
+- **[Project Eagle Team](https://www.projecteaglemod.games/)** — creators of Project Eagle v1.3.
+- **Community Mod Authors:** Fastman92, CookiePLMonster/Silent, aap, ThirteenAG, CLEO Library team, Link2012.
+- **Third-Party Open-Source Libraries:** [Unicorn](https://github.com/unicorn-engine/unicorn) (GPL-2.0), [Capstone](https://github.com/capstone-engine/capstone) (BSD-3-Clause), [SDL3](https://github.com/libsdl-org/SDL) (zlib), [stb_vorbis](https://github.com/nothings/stb) & [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Public Domain / MIT).
+
+### AI-Assisted Development Disclosure
+Portions of the debugging analysis, Win32/JIT/Metal compatibility code, automated verification scripts, and documentation in this fork were created with AI coding assistance under human direction, review, and live testing on Apple Silicon hardware.
+
+### License
+Licensed under the **[GNU General Public License v2.0 (GPL-2.0-only)](LICENSE)**, preserving all upstream Saif copyright notices and licensing terms.
