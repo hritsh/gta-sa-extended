@@ -74,3 +74,20 @@ Where an implementation is partial, stubbed, or uses a cooperative-scheduler wor
   - Unrestricted plugin loading is strictly opt-in (`--allow-all-mods`, `SAIF_ALLOW_ALL_MODS=1`, or launcher checkbox OFF by default).
   - Multiplayer-only SA-MP/S&SMP plugins (`ssmptw.asi`, `ssmp-rpc.asi`, `samp_grass.asi`, `SAMPGraphicRestore.asi`, `MiTurboFix.asi`) are skipped when `!samp_enabled()`.
   - Project Eagle folders (`gta_pe.exe` + `PECore.asi`) automatically isolate overlays, logs, and saves under `~/Library/Application Support/saif-project-eagle/`.
+
+---
+
+## 7. Phase 2 Optimizations (`v3.0.5-extended.2`): JIT, Metal Blend Factors & Gamepads
+
+- **Expanded ARM64 JIT & SSE4.2 (`src/jit.cpp`, `src/a64.h`, `tests/a64_test.cpp`):**
+  - Removed the `live_after() == 0` guard on 32-bit `XADD` (`adds` + `cfinv` + `keep_lastres`), eliminating ~145k `lock xadd` Unicorn fallbacks.
+  - Added 8/16/32-bit `CMPXCHG` (`subs` + conditional branch preserving exact `NZCV` and parity), eliminating ~27k `lock cmpxchg` fallbacks.
+  - Extended `BT` to support `BTS`/`BTR`/`BTC` (register & signed memory bit-offset addressing via `asr #5` + `add lsl #2`), eliminating ~20k `bts` fallbacks.
+  - Moved `MOVLPS`/`MOVLPD`/`MOVHPS`/`MOVHPD` to 2-instruction native `ldr d`/`str d` ops, `PMOVMSKB` to branchless 64-bit SWAR (`(x & 0x8080...) * 0x0002040810204081 >> 56`), and `PSHUFLW`/`PSHUFHW` to native NEON `ins v.h[i]`, eliminating ~900k SSE C++ host calls.
+  - Added C++ host acceleration for SSE4.2 `PCMPESTRI`/`PCMPISTRI` (all 4 aggregation modes, polarities, byte/word signed/unsigned, exact `CF`/`ZF`/`SF`/`OF`/`ECX`) plus `PSHUFB`/`PMINUD`/`PMAXUD`, reducing live gameplay Unicorn fallbacks by **93%** (`244,617 → 17,354`) and lifting live Project Eagle VSync gameplay on M1 Pro to **91.8 FPS avg** (`11.63 ms` avg frame time, `93.8%` CPU).
+- **Metal `D3DRS_BLENDFACTOR` & Separate Alpha Blend (`src/gfx_metal.mm`, `src/d3d9.cpp`):**
+  - Mapped `D3DBLEND_BLENDFACTOR` (14) and `D3DBLEND_INVBLENDFACTOR` (15) to `MTLBlendFactorBlendColor` / `MTLBlendFactorOneMinusBlendColor` (and `BlendAlpha` equivalents for alpha channels), applied `setBlendColorRed:green:blue:alpha:` from `rs[193]`, and added `D3DRS_SEPARATEALPHABLENDENABLE` (`rs[206..209]`) to pipeline state keys.
+- **Native ANSI DirectInput8 Gamepads (`src/dinput.cpp`):**
+  - Implemented `IDirectInput8A::EnumDevices`, `CreateDevice`, `EnumObjects`, `GetCapabilities`, `GetProperty`/`SetProperty`, and `GetDeviceState` (`DIJOYSTATE`/`DIJOYSTATE2`) on top of SDL3 `SDL_Gamepad` and `SDL_Joystick`, mapping standard dual-stick layouts (`LX/LY → X/Y`, `RX/RY → Z/Rz`, triggers → `Rx/Ry` + digital buttons 12/13, D-Pad → `rgdwPOV[0]`).
+- **Launcher Profile Management (`src/launcher.mm`):**
+  - Added a persistent recent-folders dropdown (`RecentGameDirectories`) for one-click switching between Vanilla GTA:SA and Project Eagle, plus a persistent ProMotion VSync toggle (`EnableVsync` → `GTA_VSYNC=1`).

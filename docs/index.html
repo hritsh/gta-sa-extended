@@ -20,7 +20,7 @@
         <span class="dot">•</span>NO WINE / CROSSOVER / ROSETTA
       </div>
       <div>
-        LATEST BUILD: <span class="status-pill"><span class="sync-latest-ver">v3.0.5-extended.1</span> (PRE-RELEASE)</span>
+        LATEST BUILD: <span class="status-pill"><span class="sync-latest-ver">v3.0.5-extended.2</span> (PRE-RELEASE)</span>
       </div>
     </div>
 
@@ -34,7 +34,7 @@
           Play Vanilla GTA: San Andreas, Enhanced Vanilla (5 mods), and <strong>Project Eagle v1.3</strong> natively on Apple Silicon Macs.
         </p>
         <div class="badge-row">
-          <span class="retro-badge b-orange">Pre-Release <span class="sync-latest-ver">v3.0.5-extended.1</span></span>
+          <span class="retro-badge b-orange">Pre-Release <span class="sync-latest-ver">v3.0.5-extended.2</span></span>
           <span class="retro-badge b-green">macOS 13+ arm64</span>
           <span class="retro-badge b-blue">GPL-2.0-only</span>
           <span class="retro-badge b-dark">Upstream Base: Saif v3.0.5</span>
@@ -77,7 +77,8 @@
             </p>
             <ul class="feat-list">
               <li><strong>Vanilla &amp; Enhanced Vanilla (All 5 Supported Mods):</strong> Strict SHA-256 allowlist on by default, plus the <code>VirtualQuery</code> <code>MEM_FREE</code> fix so <code>Project2DFX 2026-12-12</code> (Open Limit Adjuster / SafetyHook) runs cleanly at 120 FPS ProMotion VSync.</li>
-              <li><strong>Project Eagle v1.3 (Opt-In):</strong> Boots <code>gta_pe.exe</code> with all 21 singleplayer plugins (Fastman92 Limit Adjuster, <code>PECore.asi</code> GPS pathfinding, <code>CLEO 5</code>, <code>ModLoader</code>, Lua HUD) at ~80 FPS on M1 Pro.</li>
+              <li><strong>Project Eagle v1.3 (Opt-In):</strong> Boots <code>gta_pe.exe</code> with all 21 singleplayer plugins (Fastman92 Limit Adjuster, <code>PECore.asi</code> GPS pathfinding, <code>CLEO 5</code>, <code>ModLoader</code>, Lua HUD) at <strong>~92 FPS average</strong> on M1 Pro with ProMotion VSync.</li>
+              <li><strong>Native macOS Gamepads &amp; Launcher Profiles:</strong> Built-in SDL3 controller support in ANSI DirectInput8 (DualSense, Xbox, Switch Pro, USB joysticks), one-click recent-folder profile switching, and a launcher VSync toggle.</li>
               <li><strong>Automatic Save &amp; Overlay Isolation:</strong> Game directories remain read-only. Vanilla saves live in <code>~/Library/Application Support/saif/</code>; Project Eagle automatically isolates to <code>~/Library/Application Support/saif-project-eagle/</code>.</li>
               <li><strong>Coexists with Official Saif.app:</strong> Uses separate bundle ID <code>io.github.hritsh.saif-eagle</code> so your official <code>/Applications/Saif.app</code> install is never touched.</li>
             </ul>
@@ -136,7 +137,7 @@
 
             <div class="step-item">
               <div class="step-title"><span class="step-num">2</span>Install GTA SA Extended.app &amp; Clear Quarantine Flag</div>
-              <p>Download <code>GTA-SA-Extended-3.0.5-macOS-arm64.zip</code> from the sidebar, unzip <code>GTA SA Extended.app</code> into <code>/Applications</code>, and clear the macOS quarantine attribute once (required for ad-hoc signed community builds):</p>
+              <p>Download <code>GTA-SA-Extended-3.0.5-extended.2-macOS-arm64.zip</code> from the sidebar, unzip <code>GTA SA Extended.app</code> into <code>/Applications</code>, and clear the macOS quarantine attribute once (required for ad-hoc signed community builds):</p>
               <div class="cmd-block"><button class="copy-btn" data-copy='xattr -dr com.apple.quarantine "/Applications/GTA SA Extended.app"'>Copy</button>xattr -dr com.apple.quarantine "/Applications/GTA SA Extended.app"</div>
             </div>
 
@@ -224,11 +225,11 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
                   <td class="num">367 MB</td>
                 </tr>
                 <tr class="highlight">
-                  <td>Project Eagle v1.3 (21 SP Plugins, 1512×982)</td>
-                  <td>GTA SA Extended (opt-in)</td>
-                  <td class="num">~80–82</td>
-                  <td class="num">12.5–17.1 / 13.2–18.4</td>
-                  <td class="num">753 MB</td>
+                  <td>Project Eagle v1.3 (21 SP Plugins, 1512×982, VSync)</td>
+                  <td>GTA SA Extended v3.0.5-extended.2</td>
+                  <td class="num">~91.8 avg (55–110)</td>
+                  <td class="num">11.6 / 85.4</td>
+                  <td class="num">565–1025 MB</td>
                 </tr>
               </tbody>
             </table>
@@ -247,6 +248,20 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
           </div>
           <div class="panel-body">
 <!-- CHANGELOG:START -->
+        <div class="cl-entry">
+          <div class="cl-head"><span class="cl-ver tag-release">v3.0.5-extended.2</span><span class="cl-date">2026-12-27</span></div>
+          <div class="cl-group-title">Added</div>
+          <ul class="cl-list">
+            <li><strong>Expanded ARM64 JIT &amp; SSE4.2 coverage:</strong> Native ARM64 emission for <code>XADD</code> (with live flags), <code>CMPXCHG</code> (8/16/32-bit), <code>BT</code>/<code>BTS</code>/<code>BTR</code>/<code>BTC</code> (register &amp; signed memory offsets), <code>MOVLPS</code>/<code>MOVLPD</code>/<code>MOVHPS</code>/<code>MOVHPD</code>, SWAR <code>PMOVMSKB</code>, NEON <code>PSHUFLW</code>/<code>PSHUFHW</code>, plus host-accelerated <code>PCMPESTRI</code>/<code>PCMPISTRI</code>, <code>PSHUFB</code>, <code>PMINUD</code>, and <code>PMAXUD</code>. Cuts live Project Eagle gameplay Unicorn fallbacks by 93% (244.6k → 17.4k) and lifts steady M1 Pro gameplay with <code>--vsync</code> to <strong>~92 FPS average</strong> (55–110 FPS, 11.6 ms avg).</li>
+            <li><strong>Native macOS gamepad support (<code>IDirectInput8A</code>):</strong> Wired ANSI DirectInput8 device enumeration and polling (<code>DIJOYSTATE</code>/<code>DIJOYSTATE2</code>) to SDL3 <code>SDL_Gamepad</code> and <code>SDL_Joystick</code> so PlayStation, Xbox, Switch Pro, and generic USB controllers work natively in GTA:SA and Project Eagle.</li>
+            <li><strong>Launcher profile switcher &amp; ProMotion VSync toggle:</strong> Added a saved recent-folders dropdown to switch between Vanilla GTA:SA and Project Eagle in one click, plus a persistent ProMotion VSync checkbox.</li>
+          </ul>
+          <div class="cl-group-title">Fixed</div>
+          <ul class="cl-list">
+            <li><strong>Metal <code>D3DBLEND_BLENDFACTOR</code> / <code>D3DRS_BLENDFACTOR</code> &amp; separate alpha blending:</strong> Implemented <code>MTLBlendFactorBlendColor</code> / <code>OneMinusBlendColor</code>, <code>setBlendColorRed:green:blue:alpha:</code>, and <code>D3DRS_SEPARATEALPHABLENDENABLE</code> in <code>src/gfx_metal.mm</code>, fixing the missing blend factor behind SkyGfx's PS2 radiosity overexposure.</li>
+            <li><strong>Official full world map screenshot:</strong> Replaced the partial in-game pause radar shot with the full seamless interconnected world map from <code>projecteaglemod.games/world/map</code> and updated remaining website branding &amp; release checksums.</li>
+          </ul>
+        </div>
         <div class="cl-entry">
           <div class="cl-head"><span class="cl-ver tag-release">v3.0.5-extended.1</span><span class="cl-date">2026-12-27</span></div>
           <div class="cl-group-title">Changed</div>
@@ -289,17 +304,17 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
             <span class="head-meta">Pre-Release</span>
           </div>
           <div class="panel-body">
-            <a class="dl-btn-big" href="https://github.com/hritsh/gta-sa-extended/releases/download/v3.0.5-extended.1/GTA-SA-Extended-3.0.5-macOS-arm64.zip">
+            <a class="dl-btn-big" href="https://github.com/hritsh/gta-sa-extended/releases/download/v3.0.5-extended.2/GTA-SA-Extended-3.0.5-extended.2-macOS-arm64.zip">
               ⬇ Download GTA SA Extended
             </a>
             <div class="dl-submeta">
-              <span class="sync-latest-ver">v3.0.5-extended.1</span> • macOS arm64 • 4.1 MB ZIP<br />
-              <a href="https://github.com/hritsh/gta-sa-extended/releases/download/v3.0.5-extended.1/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+              <span class="sync-latest-ver">v3.0.5-extended.2</span> • macOS arm64 • 4.0 MB ZIP<br />
+              <a href="https://github.com/hritsh/gta-sa-extended/releases/download/v3.0.5-extended.2/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
               <a href="https://github.com/hritsh/gta-sa-extended/releases" target="_blank" rel="noopener">All Releases</a>
             </div>
             <div class="sha-box">
               <strong>SHA-256:</strong><br />
-              909be3ad830f7664f7101eb9ddd748af9efe5f7d843ddb80df7a470798673ece
+              91b59d7c3af0e6f44dbd4031eb38d1ac26d4024cfd307f9e92a26f381fdda7b3
             </div>
           </div>
         </section>
@@ -311,7 +326,7 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
             <table class="kv-table">
               <tr><td>Fork Maintainer</td><td><a href="https://github.com/hritsh" target="_blank" rel="noopener">@hritsh</a></td></tr>
               <tr><td>Upstream Engine</td><td><a href="https://github.com/musa11971" target="_blank" rel="noopener">@musa11971</a> (Saif)</td></tr>
-              <tr><td>Version</td><td><span class="sync-latest-ver">v3.0.5-extended.1</span></td></tr>
+              <tr><td>Version</td><td><span class="sync-latest-ver">v3.0.5-extended.2</span></td></tr>
               <tr><td>Status</td><td>Experimental Pre-Release</td></tr>
               <tr><td>Platform</td><td>macOS 13+ Apple Silicon</td></tr>
               <tr><td>Bundle ID</td><td><code>io.github.hritsh.saif-eagle</code></td></tr>
@@ -329,9 +344,10 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
               <li><span>Vanilla GTA:SA (v1.0 US)</span><span class="st-ok">✔ WORKS</span></li>
               <li><span>Enhanced Vanilla (5 Mods)</span><span class="st-ok">✔ WORKS</span></li>
               <li><span>Project2DFX 2026-12-12</span><span class="st-ok">✔ FIXED</span></li>
-              <li><span>Project Eagle v1.3 (21 SP)</span><span class="st-ok">✔ ~80 FPS</span></li>
+              <li><span>Project Eagle v1.3 (21 SP)</span><span class="st-ok">✔ ~92 FPS</span></li>
               <li><span>Map GPS Waypoints</span><span class="st-ok">✔ WORKS</span></li>
               <li><span>Classic PC Cheat Codes</span><span class="st-ok">✔ WORKS</span></li>
+              <li><span>Gamepads (SDL3 DirectInput)</span><span class="st-ok">✔ NATIVE</span></li>
               <li><span>Vice City (<code>doRadiosity=0</code>)</span><span class="st-warn">⚠ INI TWEAK</span></li>
               <li><span>SA-MP / S&amp;SMP in PE</span><span class="st-no">✖ SP SKIPPED</span></li>
               <li><span>Intel Macs (x86_64)</span><span class="st-no">✖ UNSUPPORTED</span></li>

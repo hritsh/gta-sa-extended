@@ -18,10 +18,13 @@
 
 namespace gta { void mods_scan(const std::string& game_dir, std::vector<std::string>& supported, std::vector<std::string>& unsupported); }
 
-static NSString* const kWebsiteURL = @"https://saif-runtime.github.io/";
+static NSString* const kWebsiteURL = @"https://hritsh.github.io/gta-sa-extended/";
+static NSString* const kUpstreamWebsiteURL = @"https://saif-runtime.github.io/";
 static NSString* const kForkRepoURL = @"https://github.com/hritsh/gta-sa-extended";
 static NSString* const kGameDirKey = @"GameDirectory";
+static NSString* const kRecentDirsKey = @"RecentGameDirectories";
 static NSString* const kAllowUnlistedKey = @"AllowUnlistedMods";
+static NSString* const kVsyncKey = @"EnableVsync";
 static const off_t kKnownExeSize = 14383616;   // v1.0 US build, the only one analysed so far
 
 static bool has_file_ci(const std::string& dir, const char* name) {
@@ -248,6 +251,8 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
 @property(strong) NSButton* startButton;
 @property(strong) NSButton* multiplayerButton;
 @property(strong) NSButton* allowUnlistedCheck;
+@property(strong) NSButton* vsyncCheck;
+@property(strong) NSPopUpButton* recentPopup;
 @property BOOL isProjectEagle;
 @property(strong) NSWindow* mpWindow;
 @property(strong) NSTableView* serverTable;
@@ -304,7 +309,7 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
 }
 
 - (void)build {
-  NSRect frame = NSMakeRect(0, 0, 520, 396);
+  NSRect frame = NSMakeRect(0, 0, 520, 446);
   self.window = [[NSWindow alloc] initWithContentRect:frame
                                             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
                                               backing:NSBackingStoreBuffered
@@ -315,48 +320,61 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
   self.window.movableByWindowBackground = YES;
   NSView* v = self.window.contentView;
 
-  NSImageView* icon = [[NSImageView alloc] initWithFrame:NSMakeRect(220, 288, 80, 80)];
+  NSImageView* icon = [[NSImageView alloc] initWithFrame:NSMakeRect(220, 338, 80, 80)];
   icon.image = NSApp.applicationIconImage;
   [v addSubview:icon];
 
-  NSTextField* title = [self label:@"GTA SA Extended (v" SAIF_VERSION @")" size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 252, 480, 28)];
+  NSTextField* title = [self label:@"GTA SA Extended (v" SAIF_VERSION @")" size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 302, 480, 28)];
   title.alignment = NSTextAlignmentCenter;
   [v addSubview:title];
   NSButton* web = [NSButton buttonWithTitle:@"" target:self action:@selector(openWebsite:)];
   web.bezelStyle = NSBezelStyleHelpButton;
-  web.toolTip = @"Open the Saif website";
+  web.toolTip = @"Open the GTA SA Extended website";
   CGFloat tw = [title.stringValue sizeWithAttributes:@{NSFontAttributeName : title.font}].width;
-  web.frame = NSMakeRect(260 + tw / 2 + 8, 254, 24, 24);
+  web.frame = NSMakeRect(260 + tw / 2 + 8, 304, 24, 24);
   [v addSubview:web];
-  NSTextField* sub = [self label:@"Experimental Project Eagle fork of Saif Runtime for Apple Silicon." size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(20, 232, 480, 18)];
+  NSTextField* sub = [self label:@"Experimental Project Eagle fork of Saif Runtime for Apple Silicon." size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(20, 282, 480, 18)];
   sub.alignment = NSTextAlignmentCenter;
   [v addSubview:sub];
 
-  [v addSubview:[self label:@"GAME FOLDER" size:11 weight:NSFontWeightSemibold color:NSColor.secondaryLabelColor frame:NSMakeRect(40, 196, 300, 16)]];
-  self.pathLabel = [self label:@"" size:13 weight:NSFontWeightRegular color:NSColor.labelColor frame:NSMakeRect(40, 164, 330, 30)];
+  [v addSubview:[self label:@"GAME FOLDER / PROFILE" size:11 weight:NSFontWeightSemibold color:NSColor.secondaryLabelColor frame:NSMakeRect(40, 246, 300, 16)]];
+  self.pathLabel = [self label:@"" size:13 weight:NSFontWeightRegular color:NSColor.labelColor frame:NSMakeRect(40, 214, 330, 30)];
   self.pathLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
   self.pathLabel.maximumNumberOfLines = 2;
   [v addSubview:self.pathLabel];
   NSButton* choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(choose:)];
-  choose.frame = NSMakeRect(380, 166, 100, 28);
+  choose.frame = NSMakeRect(380, 216, 100, 28);
   [v addSubview:choose];
+
+  self.recentPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(40, 184, 440, 24) pullsDown:NO];
+  self.recentPopup.font = [NSFont systemFontOfSize:11.5];
+  self.recentPopup.target = self;
+  self.recentPopup.action = @selector(pickRecentDir:);
+  [v addSubview:self.recentPopup];
 
   self.checkViews = [NSMutableArray array];
 
   self.allowUnlistedCheck = [NSButton checkboxWithTitle:@"Allow unlisted plugins (opt-in, required for Project Eagle)" target:self action:@selector(toggleAllowUnlisted:)];
-  self.allowUnlistedCheck.frame = NSMakeRect(40, 82, 440, 20);
+  self.allowUnlistedCheck.frame = NSMakeRect(40, 104, 440, 20);
   self.allowUnlistedCheck.font = [NSFont systemFontOfSize:12];
   self.allowUnlistedCheck.state = [NSUserDefaults.standardUserDefaults boolForKey:kAllowUnlistedKey] ? NSControlStateValueOn : NSControlStateValueOff;
   [v addSubview:self.allowUnlistedCheck];
 
+  self.vsyncCheck = [NSButton checkboxWithTitle:@"Enable ProMotion VSync (tear-free, lower power & thermals)" target:self action:@selector(toggleVsync:)];
+  self.vsyncCheck.frame = NSMakeRect(40, 80, 440, 20);
+  self.vsyncCheck.font = [NSFont systemFontOfSize:12];
+  NSNumber* savedVsync = [NSUserDefaults.standardUserDefaults objectForKey:kVsyncKey];
+  self.vsyncCheck.state = (savedVsync ? savedVsync.boolValue : YES) ? NSControlStateValueOn : NSControlStateValueOff;
+  [v addSubview:self.vsyncCheck];
+
   self.multiplayerButton = [NSButton buttonWithTitle:@"Multiplayer" target:self action:@selector(openMultiplayer:)];
-  self.multiplayerButton.frame = NSMakeRect(60, 30, 190, 40);
+  self.multiplayerButton.frame = NSMakeRect(60, 28, 190, 40);
   self.multiplayerButton.bezelStyle = NSBezelStyleRounded;
   self.multiplayerButton.controlSize = NSControlSizeLarge;
   [v addSubview:self.multiplayerButton];
 
   self.startButton = [NSButton buttonWithTitle:@"Launch Singleplayer" target:self action:@selector(start:)];
-  self.startButton.frame = NSMakeRect(270, 30, 190, 40);
+  self.startButton.frame = NSMakeRect(270, 28, 190, 40);
   self.startButton.bezelStyle = NSBezelStyleRounded;
   self.startButton.controlSize = NSControlSizeLarge;
   self.startButton.bezelColor = NSColor.orangeColor;
@@ -408,7 +426,9 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
   add(@"  ·  Fork: ", nil);
   add(@"@hritsh", kForkRepoURL);
   add(@"\n", nil);
-  add(@"Saif Website", kWebsiteURL);
+  add(@"Website", kWebsiteURL);
+  add(@"  ·  ", nil);
+  add(@"Upstream Saif", kUpstreamWebsiteURL);
   add(@"  ·  ", nil);
   add(@"Fork Issues", [kForkRepoURL stringByAppendingString:@"/issues"]);
   [NSApp orderFrontStandardAboutPanelWithOptions:@{
@@ -464,6 +484,55 @@ static void open_support_folder(NSString* baseName, NSString* sub) {
   [self renderChecklist];
 }
 
+- (void)toggleVsync:(id)sender {
+  BOOL on = self.vsyncCheck.state == NSControlStateValueOn;
+  [NSUserDefaults.standardUserDefaults setBool:on forKey:kVsyncKey];
+}
+
+- (void)recordRecentDir:(NSString*)dir {
+  if (!dir.length || find_exe_size(dir.UTF8String) < 0) return;
+  NSMutableArray* rec = [([NSUserDefaults.standardUserDefaults stringArrayForKey:kRecentDirsKey] ?: @[]) mutableCopy];
+  [rec removeObject:dir];
+  [rec insertObject:dir atIndex:0];
+  if (rec.count > 6) [rec removeObjectsInRange:NSMakeRange(6, rec.count - 6)];
+  [NSUserDefaults.standardUserDefaults setObject:rec forKey:kRecentDirsKey];
+}
+
+- (void)refreshRecentPopup {
+  [self.recentPopup removeAllItems];
+  NSArray<NSString*>* rec = [NSUserDefaults.standardUserDefaults stringArrayForKey:kRecentDirsKey] ?: @[];
+  NSMutableArray<NSString*>* valid = [NSMutableArray array];
+  for (NSString* p in rec) {
+    if (find_exe_size(p.UTF8String) >= 0) [valid addObject:p];
+  }
+  if (self.gameDir.length && find_exe_size(self.gameDir.UTF8String) >= 0 && ![valid containsObject:self.gameDir]) {
+    [valid insertObject:self.gameDir atIndex:0];
+  }
+  if (!valid.count) {
+    [self.recentPopup addItemWithTitle:@"No saved profiles yet — click Choose…"];
+    self.recentPopup.enabled = NO;
+    return;
+  }
+  self.recentPopup.enabled = YES;
+  NSInteger sel = 0;
+  for (NSUInteger i = 0; i < valid.count; i++) {
+    NSString* p = valid[i];
+    NSString* tag = is_project_eagle_folder(p.UTF8String) ? @"[Project Eagle]" : @"[GTA:SA]";
+    NSString* label = [NSString stringWithFormat:@"%@ %@", tag, [p stringByAbbreviatingWithTildeInPath]];
+    [self.recentPopup addItemWithTitle:label];
+    self.recentPopup.lastItem.representedObject = p;
+    if ([p isEqualToString:self.gameDir]) sel = (NSInteger)i;
+  }
+  [self.recentPopup selectItemAtIndex:sel];
+}
+
+- (void)pickRecentDir:(NSPopUpButton*)sender {
+  NSString* p = sender.selectedItem.representedObject;
+  if (!p.length) return;
+  [self setGameDir:p];
+  [NSUserDefaults.standardUserDefaults setObject:p forKey:kGameDirKey];
+}
+
 - (void)setGameDir:(NSString*)dir {
   _gameDir = [dir copy];
   self.isProjectEagle = dir.length && is_project_eagle_folder(dir.UTF8String);
@@ -489,6 +558,8 @@ static void open_support_folder(NSString* baseName, NSString* sub) {
   }
   self.modsGood = good;
   self.modsBad = bad;
+  if (ok) [self recordRecentDir:dir];
+  [self refreshRecentPopup];
   [self renderChecklist];
 }
 
@@ -508,7 +579,7 @@ static void open_support_folder(NSString* baseName, NSString* sub) {
   }
   for (size_t i = 0; i < rows.size(); i++) {
     const Row& r = rows[i];
-    CGFloat y = 143 - 16 * i;
+    CGFloat y = 162 - 16 * i;
     NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(40, y, 14, 14)];
     iv.imageScaling = NSImageScaleProportionallyUpOrDown;
     iv.image = [NSImage imageWithSystemSymbolName:r.good ? @"checkmark.circle.fill" : @"xmark.circle.fill" accessibilityDescription:nil];
@@ -595,6 +666,8 @@ static void open_support_folder(NSString* baseName, NSString* sub) {
 - (void)start:(id)sender {
   if (self.allowUnlistedCheck.state == NSControlStateValueOn) setenv("SAIF_ALLOW_ALL_MODS", "1", 1);
   else unsetenv("SAIF_ALLOW_ALL_MODS");
+  if (self.vsyncCheck.state == NSControlStateValueOn) setenv("GTA_VSYNC", "1", 1);
+  else unsetenv("GTA_VSYNC");
   self.started = YES;
   [self.window orderOut:nil];
   [NSApp stop:nil];

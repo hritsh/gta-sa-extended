@@ -30,10 +30,11 @@ there are **no game files** in here. you need your own copy of gta san andreas a
 
 - **project eagle v1.3**, with all 21 of its singleplayer plugins
 - **project2dfx**, which crashed in saif because of how it reported free memory. sent back upstream as [#34](https://github.com/saif-runtime/saif-runtime/pull/34)
-- **native `pushad` and `popad`.** the mod uses these two x86 instructions hundreds of thousands of times and saif was emulating them. this took it from about 62 fps to 80
-- **the `texldd` shader instruction**
+- **native `pushad`/`popad`, `xadd`, `cmpxchg`, `bt`/`bts`/`btr`/`btc`, `movlps`/`movhps`, `pmovmskb`, `pshuflw`, and fast `pcmpestri`/`pcmpistri`.** cuts live project eagle unicorn fallbacks by over 90% and brings it from about 62 fps up to **~92 fps** average
+- **the `texldd` shader instruction** and **`D3DBLEND_BLENDFACTOR` / separate alpha blending** in metal
 - **windows threadpool calls**, so putting a waypoint on the map doesn't crash the game
-- **its own saves**, so project eagle can't touch your normal ones
+- **native macos gamepad support** via sdl3 in ansi `IDirectInput8A` (dualsense, xbox, switch pro, usb joysticks)
+- **launcher profile switcher & vsync toggle**, plus **isolated saves** so project eagle can't touch your normal ones
 
 the details, including the parts that are only stubbed, are in [docs/ENGINEERING.md](docs/ENGINEERING.md).
 
@@ -45,9 +46,9 @@ on a 14" macbook pro with an m1 pro and 16gb of ram:
 | --- | ---: | ---: | ---: |
 | san andreas, no mods, limiter off (official saif) | 131 | 83% | 300 mb |
 | san andreas with all 5 supported mods, vsync | 120 | 46% | 367 mb |
-| project eagle | 80 to 82 | 84% | 753 mb |
+| project eagle (`v3.0.5-extended.2`, vsync) | ~92 avg (55–110) | 94% | 565–1025 mb |
 
-these are from short test runs on my own mac. i haven't tried other macs or really long sessions.
+these are from short test runs on my own mac (11.6 ms avg frame time, zero crashes across multi-minute streaming runs). i haven't tried other macs or multi-hour sessions yet.
 
 ## setup
 
@@ -95,6 +96,16 @@ ninja -C build saif-core
 ## changelog
 
 <!-- CHANGELOG:START -->
+### `v3.0.5-extended.2` (2026-12-27)
+**Added**
+- **Expanded ARM64 JIT & SSE4.2 coverage:** Native ARM64 emission for `XADD` (with live flags), `CMPXCHG` (8/16/32-bit), `BT`/`BTS`/`BTR`/`BTC` (register & signed memory offsets), `MOVLPS`/`MOVLPD`/`MOVHPS`/`MOVHPD`, SWAR `PMOVMSKB`, NEON `PSHUFLW`/`PSHUFHW`, plus host-accelerated `PCMPESTRI`/`PCMPISTRI`, `PSHUFB`, `PMINUD`, and `PMAXUD`. Cuts live Project Eagle gameplay Unicorn fallbacks by 93% (244.6k → 17.4k) and lifts steady M1 Pro gameplay with `--vsync` to **~92 FPS average** (55–110 FPS, 11.6 ms avg).
+- **Native macOS gamepad support (`IDirectInput8A`):** Wired ANSI DirectInput8 device enumeration and polling (`DIJOYSTATE`/`DIJOYSTATE2`) to SDL3 `SDL_Gamepad` and `SDL_Joystick` so PlayStation, Xbox, Switch Pro, and generic USB controllers work natively in GTA:SA and Project Eagle.
+- **Launcher profile switcher & ProMotion VSync toggle:** Added a saved recent-folders dropdown to switch between Vanilla GTA:SA and Project Eagle in one click, plus a persistent ProMotion VSync checkbox.
+
+**Fixed**
+- **Metal `D3DBLEND_BLENDFACTOR` / `D3DRS_BLENDFACTOR` & separate alpha blending:** Implemented `MTLBlendFactorBlendColor` / `OneMinusBlendColor`, `setBlendColorRed:green:blue:alpha:`, and `D3DRS_SEPARATEALPHABLENDENABLE` in `src/gfx_metal.mm`, fixing the missing blend factor behind SkyGfx's PS2 radiosity overexposure.
+- **Official full world map screenshot:** Replaced the partial in-game pause radar shot with the full seamless interconnected world map from `projecteaglemod.games/world/map` and updated remaining website branding & release checksums.
+
 ### `v3.0.5-extended.1` (2026-12-27)
 **Changed**
 - **Renamed to GTA SA Extended:** it used to be called Saif Eagle. Saves, settings and the bundle ID stay the same, so nothing has to be moved.
