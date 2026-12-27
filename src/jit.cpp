@@ -146,17 +146,50 @@ extern "C" void jit_rep_stos(uint8_t* dst, uint32_t value, uint32_t count, uint3
 
 extern "C" uint32_t jit_pushfd(Ctx* c) { return make_eflags(*c); }
 extern "C" void jit_popfd(Ctx* c, uint32_t ef) { set_from_eflags(*c, ef); }
-// repne scasb: results go to c->r (edi, ecx); c->pad0 = al | last_mem << 8
+// repne scasb: results go to c->r (edi, ecx); c->pad0 = al | last_mem << 8; supports both DF=0 and DF=1
 extern "C" void jit_repne_scasb(Ctx* c, uint32_t edi, uint32_t ecx, uint32_t al) {
   const uint8_t* m = reinterpret_cast<const uint8_t*>(c->base); uint32_t last = 0;
-  while (ecx) { last = m[edi++]; ecx--; if (last == (al & 0xff)) break; }
+  int32_t step = c->df ? -1 : 1;
+  while (ecx) { last = m[edi]; edi = uint32_t(int32_t(edi) + step); ecx--; if (last == (al & 0xff)) break; }
   c->r[7] = edi; c->r[1] = ecx; c->pad0 = (al & 0xff) | (last << 8);
 }
 // repe cmpsb: c->pad0 = [esi] | [edi] << 8
 extern "C" void jit_repe_cmpsb(Ctx* c, uint32_t esi, uint32_t edi, uint32_t ecx) {
   const uint8_t* m = reinterpret_cast<const uint8_t*>(c->base); uint32_t x = 0, y = 0;
-  while (ecx) { x = m[esi++]; y = m[edi++]; ecx--; if (x != y) break; }
+  int32_t step = c->df ? -1 : 1;
+  while (ecx) { x = m[esi]; y = m[edi]; esi = uint32_t(int32_t(esi) + step); edi = uint32_t(int32_t(edi) + step); ecx--; if (x != y) break; }
   c->r[6] = esi; c->r[7] = edi; c->r[1] = ecx; c->pad0 = x | (y << 8);
+}
+// repe cmpsd: updates esi/edi/ecx and computes exact 32-bit CMP flags into c->nzcv / c->lastres
+extern "C" void jit_repe_cmpsd(Ctx* c, uint32_t esi, uint32_t edi, uint32_t ecx) {
+  const uint8_t* m = reinterpret_cast<const uint8_t*>(c->base); uint32_t x = 0, y = 0;
+  int32_t step = c->df ? -4 : 4;
+  while (ecx) {
+    memcpy(&x, m + esi, 4); memcpy(&y, m + edi, 4);
+    esi = uint32_t(int32_t(esi) + step); edi = uint32_t(int32_t(edi) + step); ecx--;
+    if (x != y) break;
+  }
+  c->r[6] = esi; c->r[7] = edi; c->r[1] = ecx;
+  uint32_t diff = x - y;
+  bool sf = (diff >> 31) != 0, zf = diff == 0, cf = x < y, of = (((x ^ y) & (x ^ diff)) >> 31) != 0;
+  c->nzcv = (uint32_t(sf) << 31) | (uint32_t(zf) << 30) | (uint32_t(!cf) << 29) | (uint32_t(of) << 28);
+  c->lastres = diff;
+}
+extern "C" void jit_fnstenv(Ctx* c, uint32_t addr) {
+  uint8_t* dst = reinterpret_cast<uint8_t*>(c->base + addr);
+  memset(dst, 0, 28);
+  uint16_t fsw = uint16_t((c->fsw & ~0x3800u) | (((c->ftop >> 3) & 7u) << 11));
+  uint32_t w0 = uint32_t(c->fcw) | 0xffff0000u;
+  uint32_t w1 = uint32_t(fsw) | 0xffff0000u;
+  uint32_t w2 = 0xffffffffu;
+  memcpy(dst + 0, &w0, 4); memcpy(dst + 4, &w1, 4); memcpy(dst + 8, &w2, 4);
+  c->fcw |= 0x3fu;
+}
+extern "C" void jit_fldenv(Ctx* c, uint32_t addr) {
+  const uint8_t* src = reinterpret_cast<const uint8_t*>(c->base + addr);
+  uint16_t fcw = 0, fsw = 0;
+  memcpy(&fcw, src + 0, 2); memcpy(&fsw, src + 4, 2);
+  c->fcw = fcw; c->fsw = fsw; c->ftop = ((fsw >> 11) & 7u) << 3;
 }
 
 
@@ -292,6 +325,7 @@ extern "C" uint32_t jit_sse2(Ctx* c, const SseInsn* s, uint32_t arg) {
     case X86_INS_CVTTPS2DQ: for (int i = 0; i < 4; i++) { float v = src.f[i]; d.sd[i] = (v >= -2147483648.f && v < 2147483648.f) ? int32_t(v) : INT32_MIN; } break;
     case X86_INS_CVTPS2DQ: for (int i = 0; i < 4; i++) { float v = nearbyintf(src.f[i]); d.sd[i] = (v >= -2147483648.f && v < 2147483648.f) ? int32_t(v) : INT32_MIN; } break;
     case X86_INS_PSHUFB: { XV t{}; for (int i = 0; i < 16; i++) t.b[i] = (src.b[i] & 0x80) ? 0 : d.b[src.b[i] & 15]; d = t; break; }
+    case X86_INS_PBLENDVB: { XV mask; memcpy(&mask, c->xmm[0], 16); for (int i = 0; i < 16; i++) if (mask.b[i] & 0x80) d.b[i] = src.b[i]; break; }
     case X86_INS_PMINUD: for (int i = 0; i < 4; i++) d.d[i] = d.d[i] < src.d[i] ? d.d[i] : src.d[i]; break;
     case X86_INS_PMAXUD: for (int i = 0; i < 4; i++) d.d[i] = d.d[i] > src.d[i] ? d.d[i] : src.d[i]; break;
     default: break;
@@ -827,7 +861,9 @@ struct Tr {
           switch (ext) {
             case 0: a.ldr_s(0, XB, e); a.fcvt_ds(0, 0); fp_push(); fp_st(0, 0); return true;
             case 2: case 3: fp_ld(0, 0); a.fcvt_sd(0, 0); a.str_s(0, XB, e); if (ext == 3) fp_pop(); return true;
+            case 4: a.mov_r(0, XCTX, true); a.mov_r(1, e); call_host(reinterpret_cast<const void*>(&jit_fldenv)); a.ldr_imm(1, 10, XCTX, O_FCW); fp_set_rounding(10); if (fp_block) fp_reload_top(); return true;
             case 5: a.ldrh_w(10, XB, e); a.str_imm(1, 10, XCTX, O_FCW); fp_set_rounding(10); return true;
+            case 6: a.mov_r(0, XCTX, true); a.mov_r(1, e); call_host(reinterpret_cast<const void*>(&jit_fnstenv)); if (fp_block) fp_reload_top(); return true;
             case 7: a.ldr_imm(1, 10, XCTX, O_FCW); a.strh_w(10, XB, e); return true;
             default: return false;
           }
@@ -960,7 +996,7 @@ struct Tr {
     uint32_t next = uint32_t(in->address + in->size);
     { uint8_t xop, xmr; if (is_x87_opcode(in, &xop, &xmr)) return fpu(in); }
     switch (in->id) {
-      case X86_INS_NOP: return true;
+      case X86_INS_NOP: case X86_INS_LFENCE: case X86_INS_SFENCE: case X86_INS_MFENCE: return true;
       case X86_INS_XADD: {   // single host thread, guest threads only switch at API calls: atomic = plain
         if (nops != 2 || o[1].type != X86_OP_REG || !supported_op(o[0]) || o[0].size != 4 || reginfo(o[1].reg).size != 4) return false;
         int S = G(reginfo(o[1].reg).g);
@@ -1136,6 +1172,7 @@ struct Tr {
       case X86_INS_DIV: return div1(in, false);
       case X86_INS_IDIV: return div1(in, true);
       case X86_INS_CLD: a.str_w_i(31, XCTX, O_DF); return true;
+      case X86_INS_STD: imm(16, 1); a.str_w_i(16, XCTX, O_DF); return true;
       case X86_INS_JMP: {
         if (nops != 1) return false;
         if (o[0].type == X86_OP_IMM) { jump_to(uint32_t(o[0].imm), uint32_t(in->address)); *ends_block = true; return true; }
@@ -1151,7 +1188,7 @@ struct Tr {
           imm(10, next); a.sub_imm(G(ESP_G), G(ESP_G), 4); a.str_w(10, XB, G(ESP_G));
           jump_to(uint32_t(o[0].imm), uint32_t(in->address)); *ends_block = true; return true;
         }
-        if (o[0].type == X86_OP_MEM && o[0].mem.base == X86_REG_INVALID && o[0].mem.index == X86_REG_INVALID && (o[0].mem.segment == X86_REG_INVALID || o[0].mem.segment == X86_REG_DS) && api_intrinsic(uint32_t(o[0].mem.disp))) return true;   // the whole call was emitted inline
+        if (o[0].type == X86_OP_MEM && o[0].mem.base == X86_REG_INVALID && o[0].mem.index == X86_REG_INVALID && (o[0].mem.segment == X86_REG_INVALID || o[0].mem.segment == X86_REG_DS) && api_intrinsic(uint32_t(o[0].mem.disp), next)) return true;   // the whole call was emitted inline
         if (!supported_op(o[0]) || o[0].size != 4) return false;
         int v = ld(o[0], 9);
         if (v != 9) a.mov_r(9, v);
@@ -1333,29 +1370,33 @@ struct Tr {
       if (fp_block) fp_reload_top();
       return true;
     }
-    if ((in->id == X86_INS_SCASB || in->id == X86_INS_CMPSB) && (d->x86.prefix[0] == X86_PREFIX_REPNE || d->x86.prefix[0] == X86_PREFIX_REP) && !d->x86.prefix[1]) {
-      bool scas = in->id == X86_INS_SCASB;
-      if (scas != (d->x86.prefix[0] == X86_PREFIX_REPNE)) return false;
-      Label ok, done;
-      a.ldr_w_i(16, XCTX, O_DF);
-      a.cbz_label(16, ok);
-      emit_fallback_exit(uint32_t(in->address));
-      a.bind(ok);
-      a.cbz_label(G(1), done);      // ecx == 0: nothing executes, flags unchanged
-      a.mov_r(0, XCTX, true);
-      if (scas) { a.mov_r(1, G(7)); a.mov_r(2, G(1)); a.logic_imm(0, 3, G(0), 0xff); call_host(reinterpret_cast<const void*>(&jit_repne_scasb)); }
-      else { a.mov_r(1, G(6)); a.mov_r(2, G(7)); a.mov_r(3, G(1)); call_host(reinterpret_cast<const void*>(&jit_repe_cmpsb)); }
-      if (fp_block) fp_reload_top();
-      a.ldr_w_i(G(7), XCTX, 28); a.ldr_w_i(G(1), XCTX, 4);
-      if (!scas) a.ldr_w_i(G(6), XCTX, 24);
-      a.ldr_w_i(10, XCTX, 60);
-      a.logic_imm(0, 11, 10, 0xff); a.lsr_i(10, 10, 8); a.logic_imm(0, 10, 10, 0xff);
-      a.sub_r(12, 11, 10); keep_lastres(12);
-      a.lsl_i(11, 11, 24); a.lsl_i(10, 10, 24);
-      a.sub_r(31, 11, 10, true);
-      if (live_flag(F_C)) {}   // cmp leaves C = !CF, which is the convention
-      a.bind(done);
-      return true;
+    if ((in->id == X86_INS_SCASB || in->id == X86_INS_CMPSB || in->id == X86_INS_CMPSD) && (d->x86.prefix[0] == X86_PREFIX_REPNE || d->x86.prefix[0] == X86_PREFIX_REP) && !d->x86.prefix[1]) {
+      bool is_cmpsd = in->id == X86_INS_CMPSD;
+      if (!(is_cmpsd && nops > 0 && o[0].type == X86_OP_REG && o[0].reg >= X86_REG_XMM0 && o[0].reg <= X86_REG_XMM31)) {
+        bool scas = in->id == X86_INS_SCASB;
+        if (scas != (d->x86.prefix[0] == X86_PREFIX_REPNE)) return false;
+        Label done;
+        a.cbz_label(G(1), done);      // ecx == 0: nothing executes, flags unchanged
+        a.mov_r(0, XCTX, true);
+        if (scas) { a.mov_r(1, G(7)); a.mov_r(2, G(1)); a.logic_imm(0, 3, G(0), 0xff); call_host(reinterpret_cast<const void*>(&jit_repne_scasb)); }
+        else if (is_cmpsd) { a.mov_r(1, G(6)); a.mov_r(2, G(7)); a.mov_r(3, G(1)); call_host(reinterpret_cast<const void*>(&jit_repe_cmpsd)); }
+        else { a.mov_r(1, G(6)); a.mov_r(2, G(7)); a.mov_r(3, G(1)); call_host(reinterpret_cast<const void*>(&jit_repe_cmpsb)); }
+        if (fp_block) fp_reload_top();
+        a.ldr_w_i(G(7), XCTX, 28); a.ldr_w_i(G(1), XCTX, 4);
+        if (!scas) a.ldr_w_i(G(6), XCTX, 24);
+        if (is_cmpsd) {
+          a.ldr_w_i(16, XCTX, O_NZCV); a.msr_nzcv(16);
+        } else {
+          a.ldr_w_i(10, XCTX, 60);
+          a.logic_imm(0, 11, 10, 0xff); a.lsr_i(10, 10, 8); a.logic_imm(0, 10, 10, 0xff);
+          a.sub_r(12, 11, 10); keep_lastres(12);
+          a.lsl_i(11, 11, 24); a.lsl_i(10, 10, 24);
+          a.sub_r(31, 11, 10, true);
+          if (live_flag(F_C)) {}   // cmp leaves C = !CF, which is the convention
+        }
+        a.bind(done);
+        return true;
+      }
     }
     return false;
   }
@@ -1627,7 +1668,7 @@ struct Tr {
       case X86_INS_ADDSD: case X86_INS_SUBSD: case X86_INS_MULSD: case X86_INS_DIVSD: case X86_INS_MINSD: case X86_INS_MAXSD: case X86_INS_SQRTSD: case X86_INS_ADDPD: case X86_INS_SUBPD: case X86_INS_MULPD: case X86_INS_DIVPD:
       case X86_INS_CMPSD: case X86_INS_CVTSI2SD: case X86_INS_CVTTSD2SI: case X86_INS_CVTSD2SI: case X86_INS_CVTSD2SS: case X86_INS_CVTSS2SD: case X86_INS_CVTDQ2PS: case X86_INS_CVTDQ2PD:
       case X86_INS_CVTPS2PD: case X86_INS_CVTPD2PS: case X86_INS_CVTTPS2DQ: case X86_INS_CVTPS2DQ: case X86_INS_ROUNDSD: case X86_INS_ROUNDSS: case X86_INS_CVTTPD2DQ: case X86_INS_CVTPD2DQ:
-      case X86_INS_PSHUFB: case X86_INS_PMINUD: case X86_INS_PMAXUD: break;
+      case X86_INS_PSHUFB: case X86_INS_PBLENDVB: case X86_INS_PMINUD: case X86_INS_PMAXUD: break;
       default: if (ckind) break; return false;
     }
     if (nops < 2 || nops > 3) return false;
@@ -1660,18 +1701,21 @@ struct Tr {
   // shld/shrd r32, r32, imm: one EXTR when the flags are dead
   // `call [IAT slot]` of a trivial per-thread API (last error, TLS/FLS slots) is emitted inline instead of leaving the generated code for the host handler
   // (the game makes thousands of these calls per frame). The slot is read at translation time; the TEB (fs:[0]) holds the last error at +0x34 and the TLS slots at +0xe10.
-  bool api_intrinsic(uint32_t slot) {
+  bool api_intrinsic(uint32_t slot, uint32_t next) {
     Runtime& r = j.rt_;
     if (slot < 0x1000 || slot > 0x7ffffffc) return false;
     uint32_t target = r.g.at<uint32_t>(slot);
     auto it = r.thunks.find(target);
     if (it == r.thunks.end() || !it->second.fn) return false;
     const std::string& n = it->second.name;
-    enum { GLE, SLE, TGV, TSV } k;
+    enum { GLE, SLE, TGV, TSV, GCTI, ECS, LCS } k;
     if (n == "kernel32!GetLastError") k = GLE;
     else if (n == "kernel32!SetLastError") k = SLE;
     else if (n == "kernel32!TlsGetValue" || n == "kernel32!FlsGetValue") k = TGV;
     else if (n == "kernel32!TlsSetValue" || n == "kernel32!FlsSetValue") k = TSV;
+    else if (n == "kernel32!GetCurrentThreadId") k = GCTI;
+    else if (n == "kernel32!EnterCriticalSection") k = ECS;
+    else if (n == "kernel32!LeaveCriticalSection") k = LCS;
     else return false;
     auto teb = [&](int rd, uint32_t off) { a.ldr_w_i(rd, XCTX, O_FS); a.add_imm(rd, rd, off); };   // rd = guest address of TEB+off
     switch (k) {
@@ -1679,6 +1723,42 @@ struct Tr {
       case SLE: a.ldr_w(11, XB, G(ESP_G)); teb(10, 0x34); a.str_w(11, XB, 10); a.add_imm(G(ESP_G), G(ESP_G), 4); a.mov_imm(G(0), 0); break;
       case TGV: a.ldr_w(11, XB, G(ESP_G)); a.lsl_i(11, 11, 2); teb(10, 0xe10); a.add_r(10, 10, 11); a.ldr_w(G(0), XB, 10); teb(10, 0x34); a.str_w(31, XB, 10); a.add_imm(G(ESP_G), G(ESP_G), 4); break;
       case TSV: a.ldr_w(11, XB, G(ESP_G)); a.add_imm(12, G(ESP_G), 4); a.ldr_w(12, XB, 12); a.lsl_i(11, 11, 2); teb(10, 0xe10); a.add_r(10, 10, 11); a.str_w(12, XB, 10); a.add_imm(G(ESP_G), G(ESP_G), 8); a.mov_imm(G(0), 1); break;
+      case GCTI: teb(10, 0x24); a.ldr_w(G(0), XB, 10); break;
+      case ECS: {   // uncontended fast path (owner == 0 || owner == me); contended falls back to real Win32 blocking thunk
+        Label acq, pop_done;
+        a.ldr_w(11, XB, G(ESP_G));
+        a.lsr_i(12, 11, 12); a.cbz_label(12, pop_done);
+        teb(10, 0x24); a.ldr_w(10, XB, 10);
+        a.add_imm(12, 11, 12); a.ldr_w(13, XB, 12);
+        a.cbz_label(13, acq);
+        a.eor_r(14, 13, 10); a.cbz_label(14, acq);
+        imm(14, next); a.sub_imm(G(ESP_G), G(ESP_G), 4); a.str_w(14, XB, G(ESP_G));
+        imm(9, target); goto_dispatch_eip_reg(9);
+        a.bind(acq);
+        a.str_w(10, XB, 12);
+        a.add_imm(12, 11, 8); a.ldr_w(13, XB, 12); a.add_imm(13, 13, 1); a.str_w(13, XB, 12);
+        a.bind(pop_done);
+        a.add_imm(G(ESP_G), G(ESP_G), 4);
+        break;
+      }
+      case LCS: {   // never blocks; exact match to win32_kernel.cpp without modifying NZCV
+        Label clear, store_rc, done;
+        a.ldr_w(11, XB, G(ESP_G));
+        a.add_imm(G(ESP_G), G(ESP_G), 4);
+        a.lsr_i(12, 11, 12); a.cbz_label(12, done);
+        a.add_imm(12, 11, 8); a.ldr_w(13, XB, 12);
+        a.sub_imm(13, 13, 1);
+        a.cbz_label(13, clear);
+        a.asr_i(14, 13, 31); a.cbz_label(14, store_rc);
+        a.bind(clear);
+        a.str_w(31, XB, 12);
+        a.add_imm(12, 11, 12); a.str_w(31, XB, 12);
+        a.b_label(done);
+        a.bind(store_rc);
+        a.str_w(13, XB, 12);
+        a.bind(done);
+        break;
+      }
     }
     return true;
   }

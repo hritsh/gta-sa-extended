@@ -131,6 +131,7 @@ API("kernel32", Module32Next, 2) { set_err(rt, 18); return 0; });
 API("kernel32", FlsAlloc, 1) { return w32().tls_next < 64 ? w32().tls_next++ : 0xffffffff; });
 API("kernel32", FlsFree, 1) { return 1; });
 API("kernel32", FlsGetValue, 1) { rt.last_error() = 0; return rt.g.at<uint32_t>(rt.cur->teb + 0xe10 + 4 * rt.arg(0)); });
+API("kernel32", FlsGetValue2, 1) { return rt.g.at<uint32_t>(rt.cur->teb + 0xe10 + 4 * rt.arg(0)); });
 API("kernel32", FlsSetValue, 2) { rt.g.at<uint32_t>(rt.cur->teb + 0xe10 + 4 * rt.arg(0)) = rt.arg(1); return 1; });
 
 // ---- gdi32 / psapi / shell32 / comctl32 ---------------------------------------------------------------------

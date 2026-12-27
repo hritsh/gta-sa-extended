@@ -115,6 +115,12 @@ static bool is_unlisted_sp_skip(const std::string& name) {
 // LoadLibrary at run time (CLEO loading its plugins): maps the file if it is an allowlisted build (or SAIF_ALLOW_ALL_MODS=1) and runs DllMain(DLL_PROCESS_ATTACH) right away.
 uint32_t mod_load_library(Runtime& rt, const std::string& guest_name) {
   if (getenv("SAIF_NO_MODS")) return 0;
+  std::string base = guest_name;
+  if (auto p = base.find_last_of("\\/"); p != std::string::npos) base = base.substr(p + 1);
+  if (is_in_skip_list(base) || is_unlisted_sp_skip(base)) {
+    fprintf(stderr, "[mods] skipped runtime LoadLibrary(%s)\n", guest_name.c_str());
+    return 0;
+  }
   std::string host = rt.vfs.resolve_read(guest_name);
   if (host.empty() && !mod_dll_directory().empty() && guest_name.find_first_of("\\/") == std::string::npos)
     host = rt.vfs.resolve_read(mod_dll_directory() + "\\" + guest_name);

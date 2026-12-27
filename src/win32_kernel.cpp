@@ -195,6 +195,7 @@ static uint32_t module_handle(Runtime& rt, const std::string& name) {
   auto slash = n.find_last_of("\\/");
   if (slash != std::string::npos) n = n.substr(slash + 1);
   if (n.size() > 4 && n.substr(n.size() - 4) == ".dll") n.resize(n.size() - 4);
+  if (n.rfind("api-ms-win-crt-", 0) == 0 || n == "ucrtbase" || n == "vcruntime140") n = "msvcrt";
   uint32_t h = 0x7e000000;
   for (auto& [k, v] : modules()) { if (v == n) return k; h = std::max(h, k + 0x10000); }
   if (modules().empty()) h = 0x7e000000;
@@ -219,6 +220,7 @@ static bool known_module(const std::string& n) {
   std::string x = lower(n);
   auto slash = x.find_last_of("\\/"); if (slash != std::string::npos) x = x.substr(slash + 1);
   if (x.size() > 4 && x.substr(x.size() - 4) == ".dll") x.resize(x.size() - 4);
+  if (x.rfind("api-ms-win-crt-", 0) == 0 || x == "ucrtbase" || x == "vcruntime140") return true;
   for (auto s : k) if (x == s) return true;
   return false;
 }
