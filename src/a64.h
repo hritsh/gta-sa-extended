@@ -266,6 +266,7 @@ class A64 {
   void eor_v(int d, int n, int m) { emit(0x6E201C00 | (m << 16) | (n << 5) | d); }
   void mov_v(int d, int n) { orr_v(d, n, n); }
   void ins_s(int d, int di, int n, int ni) { emit(0x6E000400 | (((di << 3) | 4) << 16) | ((ni << 2) << 11) | (n << 5) | d); }   // d.s[di] = n.s[ni]
+  void ins_h(int d, int di, int n, int ni) { emit(0x6E000400 | (((di << 2) | 2) << 16) | ((ni << 1) << 11) | (n << 5) | d); }   // d.h[di] = n.h[ni]
   void dup_s(int d, int n, int idx) { emit(0x4E000400 | (((idx << 3) | 4) << 16) | (n << 5) | d); }                           // d.4s = n.s[idx]
   void fadd_s(int d, int n, int m) { emit(0x1E202800 | (m << 16) | (n << 5) | d); }
   void fsub_s(int d, int n, int m) { emit(0x1E203800 | (m << 16) | (n << 5) | d); }

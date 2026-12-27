@@ -291,10 +291,79 @@ extern "C" uint32_t jit_sse2(Ctx* c, const SseInsn* s, uint32_t arg) {
     case X86_INS_CVTPD2PS: { XV t{}; t.f[0] = float(src.df[0]); t.f[1] = float(src.df[1]); d = t; break; }
     case X86_INS_CVTTPS2DQ: for (int i = 0; i < 4; i++) { float v = src.f[i]; d.sd[i] = (v >= -2147483648.f && v < 2147483648.f) ? int32_t(v) : INT32_MIN; } break;
     case X86_INS_CVTPS2DQ: for (int i = 0; i < 4; i++) { float v = nearbyintf(src.f[i]); d.sd[i] = (v >= -2147483648.f && v < 2147483648.f) ? int32_t(v) : INT32_MIN; } break;
+    case X86_INS_PSHUFB: { XV t{}; for (int i = 0; i < 16; i++) t.b[i] = (src.b[i] & 0x80) ? 0 : d.b[src.b[i] & 15]; d = t; break; }
+    case X86_INS_PMINUD: for (int i = 0; i < 4; i++) d.d[i] = d.d[i] < src.d[i] ? d.d[i] : src.d[i]; break;
+    case X86_INS_PMAXUD: for (int i = 0; i < 4; i++) d.d[i] = d.d[i] > src.d[i] ? d.d[i] : src.d[i]; break;
     default: break;
   }
   if (dst) memcpy(dst, &d, 16);
   return ret;
+}
+extern "C" uint32_t jit_pcmpstri(Ctx* c, uint32_t spec, uint32_t src_addr, uint32_t eax_val, uint32_t edx_val) {
+  uint8_t imm = uint8_t(spec & 0xff);
+  int dx = (spec >> 8) & 15, sx = (spec >> 12) & 15;
+  bool is_explicit = (spec & (1u << 16)) != 0;
+  XV a, b;
+  memcpy(&a, c->xmm[dx], 16);
+  if (sx == 15) memcpy(&b, reinterpret_cast<const void*>(c->base + src_addr), 16);
+  else memcpy(&b, c->xmm[sx], 16);
+  bool word = (imm & 1) != 0, sgn = (imm & 2) != 0;
+  int N = word ? 8 : 16;
+  auto get = [&](const XV& v, int i) -> int32_t {
+    if (word) return sgn ? int32_t(v.sw[i]) : int32_t(v.w[i]);
+    return sgn ? int32_t(v.sb[i]) : int32_t(v.b[i]);
+  };
+  int la = N, lb = N;
+  if (is_explicit) {
+    int32_t sa = int32_t(eax_val), sb = int32_t(edx_val);
+    uint32_t ua = sa < 0 ? uint32_t(-int64_t(sa)) : uint32_t(sa);
+    uint32_t ub = sb < 0 ? uint32_t(-int64_t(sb)) : uint32_t(sb);
+    la = ua > uint32_t(N) ? N : int(ua);
+    lb = ub > uint32_t(N) ? N : int(ub);
+  } else {
+    for (int i = 0; i < N; i++) if (get(a, i) == 0) { la = i; break; }
+    for (int i = 0; i < N; i++) if (get(b, i) == 0) { lb = i; break; }
+  }
+  uint32_t intres1 = 0;
+  int agg = (imm >> 2) & 3;
+  if (agg == 0) {   // equal any
+    for (int j = 0; j < lb; j++) {
+      int32_t bv = get(b, j);
+      for (int i = 0; i < la; i++) if (get(a, i) == bv) { intres1 |= (1u << j); break; }
+    }
+  } else if (agg == 1) {   // ranges
+    for (int j = 0; j < lb; j++) {
+      int32_t bv = get(b, j);
+      for (int i = 0; i + 1 < la; i += 2) if (bv >= get(a, i) && bv <= get(a, i + 1)) { intres1 |= (1u << j); break; }
+    }
+  } else if (agg == 2) {   // equal each
+    for (int j = 0; j < N; j++) {
+      bool va = j < la, vb = j < lb;
+      if ((!va && !vb) || (va && vb && get(a, j) == get(b, j))) intres1 |= (1u << j);
+    }
+  } else {   // equal ordered
+    for (int j = 0; j < N; j++) {
+      bool m = true;
+      for (int i = 0; i < N && j + i < N; i++) {
+        bool va = i < la, vb = (j + i) < lb;
+        if (va && (!vb || get(a, i) != get(b, j + i))) { m = false; break; }
+      }
+      if (m) intres1 |= (1u << j);
+    }
+  }
+  uint32_t maskN = (1u << N) - 1;
+  uint32_t intres2 = intres1 & maskN;
+  int pol = (imm >> 4) & 3;
+  if (pol == 1) intres2 = (~intres1) & maskN;
+  else if (pol == 3) {
+    uint32_t vb_mask = lb < N ? ((1u << lb) - 1) : maskN;
+    intres2 = ((intres1 & ~vb_mask) | ((~intres1) & vb_mask)) & maskN;
+  }
+  uint32_t ecx = (intres2 == 0) ? uint32_t(N) : ((imm & 0x40) ? uint32_t(31 - __builtin_clz(intres2)) : uint32_t(__builtin_ctz(intres2)));
+  bool cf = intres2 != 0, zf = lb < N, sf = la < N, of = (intres2 & 1) != 0;
+  c->nzcv = (uint32_t(sf) << 31) | (uint32_t(zf) << 30) | (uint32_t(!cf) << 29) | (uint32_t(of) << 28);
+  c->lastres = 1;   // PF = 0
+  return ecx;
 }
 extern "C" uint32_t jit_lahf_flags(Ctx* c) { return make_eflags(*c); }
 extern "C" double jit_fsin(double x) { return sin(x); }
@@ -893,12 +962,41 @@ struct Tr {
     switch (in->id) {
       case X86_INS_NOP: return true;
       case X86_INS_XADD: {   // single host thread, guest threads only switch at API calls: atomic = plain
-        if (nops != 2 || o[0].type != X86_OP_MEM || o[1].type != X86_OP_REG || !supported_op(o[0]) || o[0].size != 4 || reginfo(o[1].reg).size != 4 || live_after() != 0) return false;
+        if (nops != 2 || o[1].type != X86_OP_REG || !supported_op(o[0]) || o[0].size != 4 || reginfo(o[1].reg).size != 4) return false;
         int S = G(reginfo(o[1].reg).g);
         int t = ld(o[0], 10); if (t != 10) a.mov_r(10, t);
-        a.add_r(12, 10, S);
-        st(o[0], 12);
-        a.mov_r(S, 10);
+        a.add_r(12, 10, S, live_after() != 0);
+        if (live_flag(F_C)) a.cfinv();
+        keep_lastres(12);
+        if (o[0].type == X86_OP_MEM) { st(o[0], 12); a.mov_r(S, 10); }
+        else { a.mov_r(S, 10); st(o[0], 12); }
+        return true;
+      }
+      case X86_INS_CMPXCHG: {   // single host thread: atomic = plain; flags match CMP accumulator, dst
+        if (nops != 2 || o[1].type != X86_OP_REG || !supported_op(o[0])) return false;
+        int sz = o[0].size;
+        if ((sz != 1 && sz != 2 && sz != 4) || reginfo(o[1].reg).size != sz) return false;
+        int S = (sz == 4) ? G(reginfo(o[1].reg).g) : ld(o[1], 11);
+        int t = ld(o[0], 10);
+        if (sz == 4) {
+          int rd = live_flag(F_P) ? 12 : 31;
+          a.sub_r(rd, G(0), t, true);
+          keep_lastres(12);
+        } else {
+          int sh = sz == 1 ? 24 : 16;
+          a.lsl_i(12, G(0), sh);
+          a.lsl_i(13, t, sh);
+          a.sub_r(14, 12, 13, true);
+          if (live_flag(F_P)) { a.lsr_i(14, 14, sh); a.str_w_i(14, XCTX, O_LASTRES); }
+        }
+        Label ne, done;
+        a.bcond_label(NE, ne);
+        st(o[0], S);
+        a.b_label(done);
+        a.bind(ne);
+        if (sz == 4) { if (t != G(0)) a.mov_r(G(0), t); }
+        else a.bfi(G(0), t, 0, sz * 8);
+        a.bind(done);
         return true;
       }
       case X86_INS_SHRX: case X86_INS_SHLX: case X86_INS_SARX: {   // BMI2: dst = src shift (count & 31), no flags
@@ -1163,13 +1261,38 @@ struct Tr {
       a.csel(dr, dr, 11, EQ);
       return true;
     }
-    if (in->id == X86_INS_BT && nops == 2 && o[0].size == 4 && ((o[0].type == X86_OP_REG && reginfo(o[0].reg).size == 4) || (o[0].type == X86_OP_MEM && supported_op(o[0]) && o[1].type == X86_OP_IMM))) {
-      int D = o[0].type == X86_OP_REG ? G(reginfo(o[0].reg).g) : ld(o[0], 10);   // memory form: only with an immediate bit index (a register index can address beyond the dword)
-      if (o[1].type == X86_OP_IMM) a.ubfx(11, D, uint32_t(o[1].imm) & 31, 1);
-      else if (o[1].type == X86_OP_REG && reginfo(o[1].reg).size == 4) { a.lsrv(11, D, G(reginfo(o[1].reg).g)); a.logic_imm(0, 11, 11, 1); }
-      else return false;
+    if ((in->id == X86_INS_BT || in->id == X86_INS_BTS || in->id == X86_INS_BTR || in->id == X86_INS_BTC) &&
+        nops == 2 && o[0].size == 4 &&
+        ((o[0].type == X86_OP_REG && reginfo(o[0].reg).size == 4) || (o[0].type == X86_OP_MEM && supported_op(o[0]))) &&
+        (o[1].type == X86_OP_IMM || (o[1].type == X86_OP_REG && reginfo(o[1].reg).size == 4))) {
+      bool mem = o[0].type == X86_OP_MEM;
+      bool imm_bit = o[1].type == X86_OP_IMM;
+      int D = mem ? 10 : G(reginfo(o[0].reg).g);
+      int R = imm_bit ? -1 : G(reginfo(o[1].reg).g);
+      if (mem) {
+        int e = ea(o[0], 9);
+        if (e != 9) a.mov_r(9, e);
+        if (!imm_bit) { a.asr_i(12, R, 5); a.add_r(9, 9, 12, false, 0, 2); }   // signed bit offset -> dword address
+        a.ldr_w(10, XB, 9);
+      }
+      if (imm_bit) a.ubfx(11, D, uint32_t(o[1].imm) & 31, 1);
+      else { a.lsrv(11, D, R); a.logic_imm(0, 11, 11, 1); }
       a.logic_imm(2, 11, 11, 1); a.lsl_i(11, 11, 29);   // C = !CF
       a.mrs_nzcv(13); a.logic_imm(0, 13, 13, ~0x20000000u); a.orr_r(13, 13, 11); a.msr_nzcv(13);
+      if (in->id != X86_INS_BT) {
+        if (imm_bit) {
+          uint32_t mask = 1u << (uint32_t(o[1].imm) & 31);
+          if (in->id == X86_INS_BTS) a.logic_imm(1, D, D, mask);
+          else if (in->id == X86_INS_BTR) a.logic_imm(0, D, D, ~mask);
+          else a.logic_imm(2, D, D, mask);
+        } else {
+          a.movz(12, 1); a.lslv(12, 12, R);
+          if (in->id == X86_INS_BTS) a.orr_r(D, D, 12);
+          else if (in->id == X86_INS_BTR) a.bic_r(D, D, 12);
+          else a.eor_r(D, D, 12);
+        }
+        if (mem) a.str_w(10, XB, 9);
+      }
       return true;
     }
     if (in->id == X86_INS_LDMXCSR) return true;
@@ -1187,6 +1310,25 @@ struct Tr {
         a.ldr_w(1, XB, G(ESP_G)); a.add_imm(G(ESP_G), G(ESP_G), 4);
         call_host(reinterpret_cast<const void*>(&jit_popfd));
       }
+      a.ldr_w_i(16, XCTX, O_NZCV); a.msr_nzcv(16);
+      if (fp_block) fp_reload_top();
+      return true;
+    }
+    if ((in->id == X86_INS_PCMPESTRI || in->id == X86_INS_PCMPISTRI) && nops == 3 &&
+        o[0].type == X86_OP_REG && o[0].reg >= X86_REG_XMM0 && o[0].reg <= X86_REG_XMM7 &&
+        o[2].type == X86_OP_IMM &&
+        ((o[1].type == X86_OP_REG && o[1].reg >= X86_REG_XMM0 && o[1].reg <= X86_REG_XMM7) || (o[1].type == X86_OP_MEM && supported_op(o[1])))) {
+      uint32_t dx = uint32_t(o[0].reg - X86_REG_XMM0);
+      bool mem = o[1].type == X86_OP_MEM;
+      uint32_t sx = mem ? 15u : uint32_t(o[1].reg - X86_REG_XMM0);
+      uint32_t spec = (uint32_t(o[2].imm) & 0xffu) | (dx << 8) | (sx << 12) | (in->id == X86_INS_PCMPESTRI ? (1u << 16) : 0u);
+      if (mem) { int e = ea(o[1], 9); a.mov_r(2, e); } else imm(2, 0);
+      a.mov_r(0, XCTX, true);
+      imm(1, spec);
+      a.mov_r(3, G(0));   // eax
+      a.mov_r(4, G(2));   // edx
+      call_host(reinterpret_cast<const void*>(&jit_pcmpstri));
+      a.mov_r(G(1), 0);   // ecx
       a.ldr_w_i(16, XCTX, O_NZCV); a.msr_nzcv(16);
       if (fp_block) fp_reload_top();
       return true;
@@ -1352,6 +1494,43 @@ struct Tr {
         if (o[0].type == X86_OP_MEM && supported_op(o[0])) { a.ldr_d_i(0, XCTX, xoff(o[1])); int e = ea(o[0], 9); a.str_d(0, XB, e); return true; }
         return false;
       }
+      case X86_INS_MOVLPS: case X86_INS_MOVLPD: case X86_INS_MOVHPS: case X86_INS_MOVHPD: {
+        if (nops != 2) return false;
+        uint32_t half = (id == X86_INS_MOVHPS || id == X86_INS_MOVHPD) ? 8u : 0u;
+        if (is_xmm(o[0]) && o[1].type == X86_OP_MEM && supported_op(o[1])) {
+          int e = ea(o[1], 9); a.ldr_d(0, XB, e); a.str_d_i(0, XCTX, xoff(o[0]) + half); return true;
+        }
+        if (o[0].type == X86_OP_MEM && supported_op(o[0]) && is_xmm(o[1])) {
+          a.ldr_d_i(0, XCTX, xoff(o[1]) + half); int e = ea(o[0], 9); a.str_d(0, XB, e); return true;
+        }
+        return false;
+      }
+      case X86_INS_PMOVMSKB: {
+        if (nops != 2 || o[0].type != X86_OP_REG || reginfo(o[0].reg).size != 4 || !is_xmm(o[1])) return false;
+        int dr = G(reginfo(o[0].reg).g);
+        uint32_t off = xoff(o[1]);
+        a.mov_imm64(13, 0x8080808080808080ULL);
+        a.mov_imm64(14, 0x0002040810204081ULL);
+        a.ldr_x_i(10, XCTX, off);
+        a.logic_r(0, 10, 10, 13, false, 0, 0, true);
+        a.madd(10, 10, 14, 31, true);
+        a.lsr_x(10, 10, 56);
+        a.ldr_x_i(11, XCTX, off + 8);
+        a.logic_r(0, 11, 11, 13, false, 0, 0, true);
+        a.madd(11, 11, 14, 31, true);
+        a.lsr_x(11, 11, 56);
+        a.logic_r(1, dr, 10, 11, false, 0, 8);
+        return true;
+      }
+      case X86_INS_PSHUFLW: case X86_INS_PSHUFHW: {
+        if (nops != 3 || !is_xmm(o[0]) || o[2].type != X86_OP_IMM || !sse_src(1, o[1], true)) return false;
+        uint32_t m = uint32_t(o[2].imm) & 0xff;
+        int base = (id == X86_INS_PSHUFHW) ? 4 : 0;
+        a.mov_v(2, 1);
+        for (int i = 0; i < 4; i++) a.ins_h(2, base + i, 1, base + ((m >> (2 * i)) & 3));
+        a.str_q_i(2, XCTX, xoff(o[0]));
+        return true;
+      }
       case X86_INS_PADDB: case X86_INS_PADDW: case X86_INS_PADDD: case X86_INS_PADDQ: case X86_INS_PSUBB: case X86_INS_PSUBW: case X86_INS_PSUBD: case X86_INS_PSUBQ: {
         if (nops != 2 || !is_xmm(o[0]) || !sse_src(1, o[1], true)) return false;
         a.ldr_q_i(0, XCTX, xoff(o[0]));
@@ -1447,7 +1626,8 @@ struct Tr {
       case X86_INS_PEXTRW: case X86_INS_PINSRW: case X86_INS_PMULLW: case X86_INS_PMULHW: case X86_INS_PMULUDQ: case X86_INS_PACKUSWB: case X86_INS_PACKSSWB: case X86_INS_PACKSSDW:
       case X86_INS_ADDSD: case X86_INS_SUBSD: case X86_INS_MULSD: case X86_INS_DIVSD: case X86_INS_MINSD: case X86_INS_MAXSD: case X86_INS_SQRTSD: case X86_INS_ADDPD: case X86_INS_SUBPD: case X86_INS_MULPD: case X86_INS_DIVPD:
       case X86_INS_CMPSD: case X86_INS_CVTSI2SD: case X86_INS_CVTTSD2SI: case X86_INS_CVTSD2SI: case X86_INS_CVTSD2SS: case X86_INS_CVTSS2SD: case X86_INS_CVTDQ2PS: case X86_INS_CVTDQ2PD:
-      case X86_INS_CVTPS2PD: case X86_INS_CVTPD2PS: case X86_INS_CVTTPS2DQ: case X86_INS_CVTPS2DQ: case X86_INS_ROUNDSD: case X86_INS_ROUNDSS: case X86_INS_CVTTPD2DQ: case X86_INS_CVTPD2DQ: break;
+      case X86_INS_CVTPS2PD: case X86_INS_CVTPD2PS: case X86_INS_CVTTPS2DQ: case X86_INS_CVTPS2DQ: case X86_INS_ROUNDSD: case X86_INS_ROUNDSS: case X86_INS_CVTTPD2DQ: case X86_INS_CVTPD2DQ:
+      case X86_INS_PSHUFB: case X86_INS_PMINUD: case X86_INS_PMAXUD: break;
       default: if (ckind) break; return false;
     }
     if (nops < 2 || nops > 3) return false;

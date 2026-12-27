@@ -144,6 +144,8 @@ int main() {
   T("orr_v", orr_v(0, 1, 2), "orr v0.16b, v1.16b, v2.16b");
   T("eor_v", eor_v(0, 1, 2), "eor v0.16b, v1.16b, v2.16b");
   T("ins_s", ins_s(4, 2, 1, 3), "mov v4.s[2], v1.s[3]");
+  T("ins_h", ins_h(2, 3, 1, 2), "mov v2.h[3], v1.h[2]");
+  T("ins_h_hi", ins_h(2, 7, 1, 4), "mov v2.h[7], v1.h[4]");
   T("dup_s", dup_s(4, 0, 1), "dup v4.4s, v0.s[1]");
   T("fadd_s", fadd_s(2, 0, 1), "fadd s2, s0, s1");
   T("fsub_s", fsub_s(2, 0, 1), "fsub s2, s0, s1");
