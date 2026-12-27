@@ -64,6 +64,7 @@ static void init_state_defaults(D3DState& s) {
   r[7] = 1; r[8] = 3; r[9] = 2; r[14] = 1; r[19] = 2; r[20] = 1; r[22] = 3; r[23] = 4; r[25] = 8; r[26] = 0; r[37] = onebits; r[38] = onebits;
   r[53] = r[54] = r[55] = 1; r[56] = 8; r[58] = r[59] = 0xffffffffu; r[60] = 0xffffffffu;
   r[137] = 1; r[141] = 1; r[142] = 1; r[136] = 1; r[145] = 1; r[146] = 2; r[147] = 0; r[148] = 0; r[168] = 0xf; r[171] = 1;
+  r[193] = 0xffffffffu; r[207] = 2; r[208] = 1; r[209] = 1;   // D3DRS_BLENDFACTOR, SRCBLENDALPHA, DESTBLENDALPHA, BLENDOPALPHA
   for (int i = 0; i < 8; i++) {
     auto& t = s.tss[i];
     t[1] = i == 0 ? 4 : 1; t[2] = 2; t[3] = 1; t[4] = i == 0 ? 2 : 1; t[5] = 2; t[6] = 1; t[11] = i; t[26] = 1; t[27] = 1; t[28] = 1;

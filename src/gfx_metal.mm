@@ -375,8 +375,15 @@ static MTLBlendFactor blend_factor(uint32_t b) {
     case 5: return MTLBlendFactorSourceAlpha; case 6: return MTLBlendFactorOneMinusSourceAlpha;
     case 7: return MTLBlendFactorDestinationAlpha; case 8: return MTLBlendFactorOneMinusDestinationAlpha;
     case 9: return MTLBlendFactorDestinationColor; case 10: return MTLBlendFactorOneMinusDestinationColor;
-    case 11: return MTLBlendFactorSourceAlphaSaturated; default: return MTLBlendFactorOne;
+    case 11: return MTLBlendFactorSourceAlphaSaturated;
+    case 14: return MTLBlendFactorBlendColor; case 15: return MTLBlendFactorOneMinusBlendColor;
+    default: return MTLBlendFactorOne;
   }
+}
+static MTLBlendFactor blend_factor_alpha(uint32_t b) {
+  if (b == 14) return MTLBlendFactorBlendAlpha;
+  if (b == 15) return MTLBlendFactorOneMinusBlendAlpha;
+  return blend_factor(b);
 }
 static MTLBlendOperation blend_op(uint32_t o) {
   switch (o) { case 2: return MTLBlendOperationSubtract; case 3: return MTLBlendOperationReverseSubtract; case 4: return MTLBlendOperationMin; case 5: return MTLBlendOperationMax; default: return MTLBlendOperationAdd; }
@@ -417,7 +424,7 @@ struct MetalGfx : Gfx {
     bool valid = false, have_misc = false, have_vu = false, have_fu = false;
     id<MTLRenderPipelineState> pso = nil; uint64_t pso_key = 0;
     id<MTLDepthStencilState> dss = nil; std::array<uint32_t, 16> dss_key{};
-    uint32_t stencil_ref = 0, cull = 0, fill = 0, bias[2] = {};
+    uint32_t stencil_ref = 0, cull = 0, fill = 0, bias[2] = {}, blend_col = 0xffffffffu;
     MTLViewport vp{}; MTLScissorRect sc{};
     HVU vu; HFU fu;
     id<MTLBuffer> vbuf = nil;
@@ -759,7 +766,11 @@ struct MetalGfx : Gfx {
   static uint64_t psokey(const D3DState& st) {
     bool blend = st.rs[27]; uint32_t sb = st.rs[19], db = st.rs[20], op = st.rs[171] ? st.rs[171] : 1, mask = st.rs[168] & 0xf;
     if (sb == 12) { sb = 5; db = 6; } else if (sb == 13) { sb = 6; db = 5; }
-    return (blend ? (1 | uint64_t(sb) << 1 | uint64_t(db) << 6 | uint64_t(op) << 11) : 0) | uint64_t(mask) << 20;
+    bool sep = blend && st.rs[206];
+    uint32_t sba = sep ? st.rs[207] : sb, dba = sep ? st.rs[208] : db, opa = sep ? (st.rs[209] ? st.rs[209] : 1) : op;
+    uint64_t k = (blend ? (1 | uint64_t(sb & 0x1f) << 1 | uint64_t(db & 0x1f) << 6 | uint64_t(op & 7) << 11) : 0) | uint64_t(mask) << 20;
+    if (sep) k |= (1ull << 24) | (uint64_t(sba & 0x1f) << 25) | (uint64_t(dba & 0x1f) << 30) | (uint64_t(opa & 7) << 35);
+    return k;
   }
   static std::array<uint32_t, 16> dsskey(const D3DState& st) {
     return {st.rs[7] != 0u, st.rs[14] != 0u, st.rs[23], st.rs[52] != 0u, st.rs[53], st.rs[54], st.rs[55], st.rs[56], st.rs[58], st.rs[59]};
@@ -784,7 +795,9 @@ struct MetalGfx : Gfx {
   id<MTLRenderPipelineState> get_pso(const D3DState& st) {
     bool blend = st.rs[27]; uint32_t sb = st.rs[19], db = st.rs[20], op = st.rs[171] ? st.rs[171] : 1, mask = st.rs[168] & 0xf;
     if (sb == 12) { sb = 5; db = 6; } else if (sb == 13) { sb = 6; db = 5; }
-    uint64_t key = (blend ? (1 | uint64_t(sb) << 1 | uint64_t(db) << 6 | uint64_t(op) << 11) : 0) | uint64_t(mask) << 20;
+    bool sep = blend && st.rs[206];
+    uint32_t sba = sep ? st.rs[207] : sb, dba = sep ? st.rs[208] : db, opa = sep ? (st.rs[209] ? st.rs[209] : 1) : op;
+    uint64_t key = psokey(st);
     auto it = psos.find(key);
     if (it != psos.end()) return it->second;
     MTLRenderPipelineDescriptor* pd = [MTLRenderPipelineDescriptor new];
@@ -802,9 +815,12 @@ struct MetalGfx : Gfx {
     if (blend) {
       auto* c = pd.colorAttachments[0];
       c.blendingEnabled = YES;
-      c.sourceRGBBlendFactor = c.sourceAlphaBlendFactor = blend_factor(sb);
-      c.destinationRGBBlendFactor = c.destinationAlphaBlendFactor = blend_factor(db);
-      c.rgbBlendOperation = c.alphaBlendOperation = blend_op(op);
+      c.sourceRGBBlendFactor = blend_factor(sb);
+      c.destinationRGBBlendFactor = blend_factor(db);
+      c.rgbBlendOperation = blend_op(op);
+      c.sourceAlphaBlendFactor = blend_factor_alpha(sba);
+      c.destinationAlphaBlendFactor = blend_factor_alpha(dba);
+      c.alphaBlendOperation = blend_op(opa);
     }
     NSError* err = nil;
     id<MTLRenderPipelineState> p = [dev newRenderPipelineStateWithDescriptor:pd error:&err];
@@ -941,6 +957,8 @@ struct MetalGfx : Gfx {
     if (it != spsos.end()) return it->second;
     bool blend = st.rs[27]; uint32_t sb = st.rs[19], db = st.rs[20], op = st.rs[171] ? st.rs[171] : 1, mask = st.rs[168] & 0xf;
     if (sb == 12) { sb = 5; db = 6; } else if (sb == 13) { sb = 6; db = 5; }
+    bool sep = blend && st.rs[206];
+    uint32_t sba = sep ? st.rs[207] : sb, dba = sep ? st.rs[208] : db, opa = sep ? (st.rs[209] ? st.rs[209] : 1) : op;
     MTLRenderPipelineDescriptor* pd = [MTLRenderPipelineDescriptor new];
     pd.vertexFunction = vp ? vp->fn : [lib newFunctionWithName:@"fvs"];
     pd.fragmentFunction = pp ? pp->fn : [lib newFunctionWithName:@"ffs"];
@@ -956,9 +974,12 @@ struct MetalGfx : Gfx {
     if (blend) {
       auto* c = pd.colorAttachments[0];
       c.blendingEnabled = YES;
-      c.sourceRGBBlendFactor = c.sourceAlphaBlendFactor = blend_factor(sb);
-      c.destinationRGBBlendFactor = c.destinationAlphaBlendFactor = blend_factor(db);
-      c.rgbBlendOperation = c.alphaBlendOperation = blend_op(op);
+      c.sourceRGBBlendFactor = blend_factor(sb);
+      c.destinationRGBBlendFactor = blend_factor(db);
+      c.rgbBlendOperation = blend_op(op);
+      c.sourceAlphaBlendFactor = blend_factor_alpha(sba);
+      c.destinationAlphaBlendFactor = blend_factor_alpha(dba);
+      c.alphaBlendOperation = blend_op(opa);
     }
     if (vp && decl) {
       MTLVertexDescriptor* vd = [MTLVertexDescriptor vertexDescriptor];
@@ -1222,6 +1243,11 @@ struct MetalGfx : Gfx {
     if (!C.have_misc || fill != C.fill) { C.fill = fill; [e setTriangleFillMode:fill ? MTLTriangleFillModeLines : MTLTriangleFillModeFill]; }
     uint32_t bias_bits[2] = {st.rs[195], st.rs[175]};
     if (!C.have_misc || memcmp(bias_bits, C.bias, 8)) { memcpy(C.bias, bias_bits, 8); [e setDepthBias:bits_f(st.rs[195]) * 8388608.f slopeScale:bits_f(st.rs[175]) clamp:0]; }
+    uint32_t bc = st.rs[193];
+    if (!C.have_misc || bc != C.blend_col) {
+      C.blend_col = bc;
+      [e setBlendColorRed:((bc >> 16) & 0xff) / 255.f green:((bc >> 8) & 0xff) / 255.f blue:(bc & 0xff) / 255.f alpha:((bc >> 24) & 0xff) / 255.f];
+    }
     C.have_misc = true;
   }
 
