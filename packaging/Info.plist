@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Saif Eagle</string>
+	<string>GTA SA Extended</string>
 	<key>CFBundleExecutable</key>
 	<string>Saif</string>
 	<key>CFBundleIconFile</key>
@@ -11,7 +11,7 @@
 	<key>CFBundleIdentifier</key>
 	<string>io.github.hritsh.saif-eagle</string>
 	<key>CFBundleName</key>
-	<string>Saif Eagle</string>
+	<string>GTA SA Extended</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

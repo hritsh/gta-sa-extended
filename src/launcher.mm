@@ -1,4 +1,4 @@
-// Modified 2026-12-26 (saif-project-eagle fork): Project Eagle detection, opt-in unlisted plugins toggle, isolated profile folder links.
+// Modified 2026-12-26 (gta-sa-extended fork): Project Eagle detection, opt-in unlisted plugins toggle, isolated profile folder links.
 // Native AppKit launcher shown when the app is started without arguments: pick the GTA: San Andreas folder, press Launch Game.
 // Runs in-process before SDL is initialised; returning true hands the chosen folder to the runtime on the same (main) thread.
 #import <Cocoa/Cocoa.h>
@@ -19,7 +19,7 @@
 namespace gta { void mods_scan(const std::string& game_dir, std::vector<std::string>& supported, std::vector<std::string>& unsupported); }
 
 static NSString* const kWebsiteURL = @"https://saif-runtime.github.io/";
-static NSString* const kForkRepoURL = @"https://github.com/hritsh/saif-project-eagle";
+static NSString* const kForkRepoURL = @"https://github.com/hritsh/gta-sa-extended";
 static NSString* const kGameDirKey = @"GameDirectory";
 static NSString* const kAllowUnlistedKey = @"AllowUnlistedMods";
 static const off_t kKnownExeSize = 14383616;   // v1.0 US build, the only one analysed so far
@@ -309,7 +309,7 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
                                             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
                                               backing:NSBackingStoreBuffered
                                                 defer:NO];
-  self.window.title = @"Saif Eagle";
+  self.window.title = @"GTA SA Extended";
   self.window.delegate = self;
   self.window.titlebarAppearsTransparent = YES;
   self.window.movableByWindowBackground = YES;
@@ -319,7 +319,7 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
   icon.image = NSApp.applicationIconImage;
   [v addSubview:icon];
 
-  NSTextField* title = [self label:@"Saif Eagle (v" SAIF_VERSION @")" size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 252, 480, 28)];
+  NSTextField* title = [self label:@"GTA SA Extended (v" SAIF_VERSION @")" size:20 weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(20, 252, 480, 28)];
   title.alignment = NSTextAlignmentCenter;
   [v addSubview:title];
   NSButton* web = [NSButton buttonWithTitle:@"" target:self action:@selector(openWebsite:)];
@@ -412,7 +412,7 @@ static const CGFloat kMeterW = 4 * kStripeW + 3 * kStripeGap;
   add(@"  ·  ", nil);
   add(@"Fork Issues", [kForkRepoURL stringByAppendingString:@"/issues"]);
   [NSApp orderFrontStandardAboutPanelWithOptions:@{
-    @"ApplicationName" : @"Saif Eagle",
+    @"ApplicationName" : @"GTA SA Extended",
     @"ApplicationVersion" : @SAIF_VERSION,
     @"Version" : @"",
     @"Credits" : credits,
