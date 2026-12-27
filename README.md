@@ -46,7 +46,8 @@ on a 14" macbook pro with an m1 pro and 16gb of ram:
 | --- | ---: | ---: | ---: |
 | san andreas, no mods, limiter off (official saif) | 131 | 83% | 300 mb |
 | san andreas with all 5 supported mods, vsync | 120 | 46% | 367 mb |
-| project eagle (`v3.0.5-extended.3`, vsync) | ~78–92 avg (54–117) | 94–97% | 556–1036 mb |
+| project eagle (`v3.0.5-extended.4`, full lua hud + shadows) | ~33–58 (city dependent) | 94–97% | 556–1036 mb |
+| project eagle (`v3.0.5-extended.3`, vanilla hud / no lua hud) | ~78–92 avg (54–117) | 94–97% | 556–1036 mb |
 
 these are from live gameplay & map-gps stress runs on my own mac (11.6–13.7 ms avg frame time, zero crashes). i haven't tried other macs or multi-hour sessions yet.
 
@@ -96,6 +97,16 @@ ninja -C build saif-core
 ## changelog
 
 <!-- CHANGELOG:START -->
+### `v3.0.5-extended.4` (2026-12-27)
+**Fixed**
+- **Missing Project Eagle HUD & perspective minimap (`GetFileAttributesExW` timestamps):** Populated `ftCreationTime`, `ftLastAccessTime`, and `ftLastWriteTime` in `kernel32!GetFileAttributesExW` (`src/win32_wide.cpp`). Previously, all three `FILETIME` fields were zeroed, so `SanViveLuaHudSA.asi`'s `std::filesystem::last_write_time("hud.lua")` check stayed permanently equal to its zero-initialized cache and skipped loading `hud.lua` while still suppressing the vanilla HUD and radar.
+- **Hollow / broken real-time ped shadows in Metal (`X8R8G8B8` render-target alpha swizzle):** Added an `RGB1` swizzled `MTLTexture` view for alpha-less render targets (`D3DFMT_X8R8G8B8`, `X8B8G8R8`, `R5G6B5`, `X1R5G5B5`, `X4R4G4B4`) in `src/gfx_metal.mm`. GTA:SA clears its 128×128 `X8R8G8B8` shadow target with `0x00FFFFFF` and inverts it via `D3DBLEND_INVDESTCOLOR`; without the alpha-1 view, the ped interior had alpha `0.0` and was discarded by `D3DRS_ALPHATESTENABLE`, leaving only a hollow 1-pixel bilinear outline. Also separated `D3DCLEAR_ZBUFFER` and `D3DCLEAR_STENCIL` load actions and implemented `D3DRS_TWOSIDEDSTENCILMODE` / `D3DRS_CCW_STENCIL*`.
+- **Carcer City / streaming `ReadFile` heap-overrun crash guard:** Added a pre-read `big_chunk_end` bounds check in `kernel32!ReadFile` (`src/win32_kernel.cpp`) that refuses reads exceeding a guest heap chunk (`ERROR_NOACCESS`, which GTA:SA's `CdStreamThread` handles cleanly as status `0xFE`) instead of corrupting 200+ MB of guest heap and loaded ASI DLLs when Project Eagle / Fastman92 Limit Adjuster emits malformed sector counts (`206097`, `151884`, `150530`).
+- **GUI log isolation (`src/main.cpp`):** Deferred `log_start(save_dir)` until after `launcher_run()` resolves the chosen game folder so Finder/Dock launches of Project Eagle write logs to `~/Library/Application Support/saif-project-eagle/logs/` instead of `saif/logs/`.
+
+**Added**
+- **Native ARM64 JIT for LuaJIT / HUD hot paths (`FISTTP`, `PSRLQ`/`PSLLQ`, `MINSD`/`MAXSD`, `CMPccSD`):** Implemented x87 `FISTTP` (`m16`/`m32`/`m64`) and native ARM64 `PSRLQ`/`PSLLQ`, `MINSD`/`MAXSD`, and all 8 `CMPccSD` predicates (`138/138` `a64_test` passing), cutting `SanViveLuaHudSA.asi` Unicorn fallbacks by **99.9%** (`3.85M` → `~3.2k`) and host SSE2 helper calls by **99.95%** (`2.94M` → `1.5k`), lifting live Lua-HUD gameplay from `~18–19 FPS` to `~33–58 FPS` across Liberty City, Los Santos, Las Venturas, and Vice City.
+
 ### `v3.0.5-extended.3` (2026-12-27)
 **Changed**
 - **Renamed to GTA SAif Extended (`hritsh/gta-saif-extended`):** Updated app display name (`GTA SAif Extended.app`), GitHub repository, and GitHub Pages portal (`https://hritsh.github.io/gta-saif-extended/`). Bundle ID (`io.github.hritsh.saif-eagle`) and save paths remain unchanged so existing saves and launcher preferences carry over automatically.

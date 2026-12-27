@@ -926,6 +926,7 @@ struct Tr {
         if (mem) {
           switch (ext) {
             case 0: a.ldr_w(10, XB, e); a.scvtf_dw(0, 10); fp_push(); fp_st(0, 0); return true;
+            case 1: fp_ld(0, 0); a.fcvtzs_wd(10, 0); a.str_w(10, XB, e); fp_pop(); return true;   // fisttp m32int
             case 2: case 3: fp_ld(0, 0); a.frintx_d(0, 0); a.fcvtzs_wd(10, 0); a.str_w(10, XB, e); if (ext == 3) fp_pop(); return true;
             case 5: a.add_uxtw(0, XB, e); call_host(reinterpret_cast<const void*>(&jit_fld80)); fp_reload_top(); fp_push(); fp_st(0, 0); return true;
             case 7: fp_ld(0, 0); a.add_uxtw(0, XB, e); call_host(reinterpret_cast<const void*>(&jit_fst80)); fp_reload_top(); fp_pop(); return true;
@@ -943,6 +944,7 @@ struct Tr {
         if (mem) {
           switch (ext) {
             case 0: a.ldr_d(0, XB, e); fp_push(); fp_st(0, 0); return true;
+            case 1: fp_ld(0, 0); a.fcvtzs_xd(10, 0); a.str_x(10, XB, e); fp_pop(); return true;   // fisttp m64int
             case 2: case 3: fp_ld(0, 0); a.str_d(0, XB, e); if (ext == 3) fp_pop(); return true;
             default: return false;
           }
@@ -958,6 +960,7 @@ struct Tr {
         if (mem) {
           switch (ext) {
             case 0: a.ldrsh_w(10, XB, e); a.scvtf_dw(0, 10); fp_push(); fp_st(0, 0); return true;
+            case 1: fp_ld(0, 0); a.fcvtzs_wd(10, 0); a.strh_w(10, XB, e); fp_pop(); return true;   // fisttp m16int
             case 5: a.ldr_x(10, XB, e); a.scvtf_dx(0, 10); fp_push(); fp_st(0, 0); return true;
             case 2: case 3: fp_ld(0, 0); a.frintx_d(0, 0); a.fcvtzs_wd(10, 0); a.strh_w(10, XB, e); if (ext == 3) fp_pop(); return true;
             case 7: fp_ld(0, 0); a.frintx_d(0, 0); a.fcvtzs_xd(10, 0); a.str_x(10, XB, e); fp_pop(); return true;
@@ -1423,6 +1426,21 @@ struct Tr {
     const cs_x86_op* o = d->x86.operands;
     int nops = d->x86.op_count;
     unsigned id = in->id;
+    { const char* mn = in->mnemonic; size_t ml = strlen(mn);
+      if (ml >= 5 && !strncmp(mn, "cmp", 3) && !strcmp(mn + ml - 2, "sd") && nops >= 2 && nops <= 3 && is_xmm(o[0]) && dsrc(1, o[1])) {
+        uint8_t pred = (nops == 3 && o[2].type == X86_OP_IMM) ? uint8_t(o[2].imm) : in->bytes[in->size - 1];
+        if (pred <= 7) {
+          static const Cond cc[8] = {EQ, MI, LS, VS, NE, PL, HI, VC};
+          bool save = live_after() != 0;
+          if (save) a.mrs_nzcv(13);
+          a.ldr_d_i(0, XCTX, xoff(o[0]));
+          a.fcmp_d(0, 1);
+          a.csetm_x(10, cc[pred]);
+          a.str_x_i(10, XCTX, xoff(o[0]));
+          if (save) a.msr_nzcv(13);
+          return true;
+        }
+      } }
     switch (id) {
       case X86_INS_MOVAPS: case X86_INS_MOVUPS: case X86_INS_MOVDQA: case X86_INS_MOVDQU: {
         if (nops != 2) return false;
@@ -1602,6 +1620,29 @@ struct Tr {
         uint32_t m = uint32_t(o[2].imm) & 0xff;
         for (int i = 0; i < 4; i++) a.ins_s(2, i, 1, (m >> (2 * i)) & 3);
         a.str_q_i(2, XCTX, xoff(o[0])); return true;
+      }
+      case X86_INS_PSRLQ: case X86_INS_PSLLQ: {
+        if (nops != 2 || !is_xmm(o[0]) || o[1].type != X86_OP_IMM) return sse_helper(in);
+        uint32_t sh = uint32_t(o[1].imm);
+        uint32_t off = xoff(o[0]);
+        if (sh >= 64) { a.str_x_i(31, XCTX, off); a.str_x_i(31, XCTX, off + 8); return true; }
+        if (sh == 0) return true;
+        a.ldr_x_i(10, XCTX, off); a.ldr_x_i(11, XCTX, off + 8);
+        if (id == X86_INS_PSRLQ) { a.lsr_x(10, 10, sh); a.lsr_x(11, 11, sh); }
+        else { a.lsl_x(10, 10, sh); a.lsl_x(11, 11, sh); }
+        a.str_x_i(10, XCTX, off); a.str_x_i(11, XCTX, off + 8);
+        return true;
+      }
+      case X86_INS_MINSD: case X86_INS_MAXSD: {
+        if (nops != 2 || !is_xmm(o[0]) || !dsrc(1, o[1])) return false;
+        bool save = live_after() != 0;
+        if (save) a.mrs_nzcv(13);
+        a.ldr_d_i(0, XCTX, xoff(o[0]));
+        a.fcmp_d(0, 1);
+        a.fcsel_d(2, 0, 1, id == X86_INS_MINSD ? MI : GT);
+        a.str_d_i(2, XCTX, xoff(o[0]));
+        if (save) a.msr_nzcv(13);
+        return true;
       }
       // scalar double arithmetic and the int/float/double conversions run natively (the host helper costs a call per instruction)
       case X86_INS_ADDSD: case X86_INS_SUBSD: case X86_INS_MULSD: case X86_INS_DIVSD: case X86_INS_SQRTSD: {

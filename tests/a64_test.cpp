@@ -158,6 +158,8 @@ int main() {
   T("fcvtzs_ws", fcvtzs_ws(10, 1), "fcvtzs w10, s1");
   T("fmov_ws", fmov_ws(10, 0), "fmov w10, s0");
   T("fmov_sw", fmov_sw(0, 10), "fmov s0, w10");
+  T("csetm_x", csetm_x(10, MI), "csetm x10, mi");
+  T("lsl_x", lsl_x(10, 11, 5), "lsl x10, x11, #5");
   printf("%d/%d encodings ok\n", total - fails, total);
   return fails ? 1 : 0;
 }

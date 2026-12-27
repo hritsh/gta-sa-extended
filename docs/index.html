@@ -20,7 +20,7 @@
         <span class="dot">•</span>NO WINE / CROSSOVER / ROSETTA
       </div>
       <div>
-        LATEST BUILD: <span class="status-pill"><span class="sync-latest-ver">v3.0.5-extended.3</span> (PRE-RELEASE)</span>
+        LATEST BUILD: <span class="status-pill"><span class="sync-latest-ver">v3.0.5-extended.4</span> (PRE-RELEASE)</span>
       </div>
     </div>
 
@@ -34,7 +34,7 @@
           Play Vanilla GTA: San Andreas, Enhanced Vanilla (5 mods), and <strong>Project Eagle v1.3</strong> natively on Apple Silicon Macs.
         </p>
         <div class="badge-row">
-          <span class="retro-badge b-orange">Pre-Release <span class="sync-latest-ver">v3.0.5-extended.3</span></span>
+          <span class="retro-badge b-orange">Pre-Release <span class="sync-latest-ver">v3.0.5-extended.4</span></span>
           <span class="retro-badge b-green">macOS 13+ arm64</span>
           <span class="retro-badge b-blue">GPL-2.0-only</span>
           <span class="retro-badge b-dark">Upstream Base: Saif v3.0.5</span>
@@ -137,7 +137,7 @@
 
             <div class="step-item">
               <div class="step-title"><span class="step-num">2</span>Install GTA SAif Extended.app &amp; Clear Quarantine Flag</div>
-              <p>Download <code>GTA-SAif-Extended-3.0.5-extended.3-macOS-arm64.zip</code> from the sidebar, unzip <code>GTA SAif Extended.app</code> into <code>/Applications</code>, and clear the macOS quarantine attribute once (required for ad-hoc signed community builds):</p>
+              <p>Download <code>GTA-SAif-Extended-3.0.5-extended.4-macOS-arm64.zip</code> from the sidebar, unzip <code>GTA SAif Extended.app</code> into <code>/Applications</code>, and clear the macOS quarantine attribute once (required for ad-hoc signed community builds):</p>
               <div class="cmd-block"><button class="copy-btn" data-copy='xattr -dr com.apple.quarantine "/Applications/GTA SAif Extended.app"'>Copy</button>xattr -dr com.apple.quarantine "/Applications/GTA SAif Extended.app"</div>
             </div>
 
@@ -226,7 +226,7 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
                 </tr>
                 <tr class="highlight">
                   <td>Project Eagle v1.3 (21 SP Plugins, 1512×982, VSync)</td>
-                  <td>GTA SAif Extended v3.0.5-extended.3</td>
+                  <td>GTA SAif Extended v3.0.5-extended.4</td>
                   <td class="num">~78–92 avg (54–117)</td>
                   <td class="num">11.6–13.7 / 74.9</td>
                   <td class="num">556–1036 MB</td>
@@ -248,6 +248,20 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
           </div>
           <div class="panel-body">
 <!-- CHANGELOG:START -->
+        <div class="cl-entry">
+          <div class="cl-head"><span class="cl-ver tag-release">v3.0.5-extended.4</span><span class="cl-date">2026-12-27</span></div>
+          <div class="cl-group-title">Fixed</div>
+          <ul class="cl-list">
+            <li><strong>Missing Project Eagle HUD &amp; perspective minimap (<code>GetFileAttributesExW</code> timestamps):</strong> Populated <code>ftCreationTime</code>, <code>ftLastAccessTime</code>, and <code>ftLastWriteTime</code> in <code>kernel32!GetFileAttributesExW</code> (<code>src/win32_wide.cpp</code>). Previously, all three <code>FILETIME</code> fields were zeroed, so <code>SanViveLuaHudSA.asi</code>'s <code>std::filesystem::last_write_time("hud.lua")</code> check stayed permanently equal to its zero-initialized cache and skipped loading <code>hud.lua</code> while still suppressing the vanilla HUD and radar.</li>
+            <li><strong>Hollow / broken real-time ped shadows in Metal (<code>X8R8G8B8</code> render-target alpha swizzle):</strong> Added an <code>RGB1</code> swizzled <code>MTLTexture</code> view for alpha-less render targets (<code>D3DFMT_X8R8G8B8</code>, <code>X8B8G8R8</code>, <code>R5G6B5</code>, <code>X1R5G5B5</code>, <code>X4R4G4B4</code>) in <code>src/gfx_metal.mm</code>. GTA:SA clears its 128×128 <code>X8R8G8B8</code> shadow target with <code>0x00FFFFFF</code> and inverts it via <code>D3DBLEND_INVDESTCOLOR</code>; without the alpha-1 view, the ped interior had alpha <code>0.0</code> and was discarded by <code>D3DRS_ALPHATESTENABLE</code>, leaving only a hollow 1-pixel bilinear outline. Also separated <code>D3DCLEAR_ZBUFFER</code> and <code>D3DCLEAR_STENCIL</code> load actions and implemented <code>D3DRS_TWOSIDEDSTENCILMODE</code> / <code>D3DRS_CCW_STENCIL*</code>.</li>
+            <li><strong>Carcer City / streaming <code>ReadFile</code> heap-overrun crash guard:</strong> Added a pre-read <code>big_chunk_end</code> bounds check in <code>kernel32!ReadFile</code> (<code>src/win32_kernel.cpp</code>) that refuses reads exceeding a guest heap chunk (<code>ERROR_NOACCESS</code>, which GTA:SA's <code>CdStreamThread</code> handles cleanly as status <code>0xFE</code>) instead of corrupting 200+ MB of guest heap and loaded ASI DLLs when Project Eagle / Fastman92 Limit Adjuster emits malformed sector counts (<code>206097</code>, <code>151884</code>, <code>150530</code>).</li>
+            <li><strong>GUI log isolation (<code>src/main.cpp</code>):</strong> Deferred <code>log_start(save_dir)</code> until after <code>launcher_run()</code> resolves the chosen game folder so Finder/Dock launches of Project Eagle write logs to <code>~/Library/Application Support/saif-project-eagle/logs/</code> instead of <code>saif/logs/</code>.</li>
+          </ul>
+          <div class="cl-group-title">Added</div>
+          <ul class="cl-list">
+            <li><strong>Native ARM64 JIT for LuaJIT / HUD hot paths (<code>FISTTP</code>, <code>PSRLQ</code>/<code>PSLLQ</code>, <code>MINSD</code>/<code>MAXSD</code>, <code>CMPccSD</code>):</strong> Implemented x87 <code>FISTTP</code> (<code>m16</code>/<code>m32</code>/<code>m64</code>) and native ARM64 <code>PSRLQ</code>/<code>PSLLQ</code>, <code>MINSD</code>/<code>MAXSD</code>, and all 8 <code>CMPccSD</code> predicates (<code>138/138</code> <code>a64_test</code> passing), cutting <code>SanViveLuaHudSA.asi</code> Unicorn fallbacks by <strong>99.9%</strong> (<code>3.85M</code> → <code>~3.2k</code>) and host SSE2 helper calls by <strong>99.95%</strong> (<code>2.94M</code> → <code>1.5k</code>), lifting live Lua-HUD gameplay from <code>~18–19 FPS</code> to <code>~33–58 FPS</code> across Liberty City, Los Santos, Las Venturas, and Vice City.</li>
+          </ul>
+        </div>
         <div class="cl-entry">
           <div class="cl-head"><span class="cl-ver tag-release">v3.0.5-extended.3</span><span class="cl-date">2026-12-27</span></div>
           <div class="cl-group-title">Changed</div>
@@ -321,17 +335,17 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
             <span class="head-meta">Pre-Release</span>
           </div>
           <div class="panel-body">
-            <a class="dl-btn-big" href="https://github.com/hritsh/gta-saif-extended/releases/download/v3.0.5-extended.3/GTA-SAif-Extended-3.0.5-extended.3-macOS-arm64.zip">
+            <a class="dl-btn-big" href="https://github.com/hritsh/gta-saif-extended/releases/download/v3.0.5-extended.4/GTA-SAif-Extended-3.0.5-extended.4-macOS-arm64.zip">
               ⬇ Download GTA SAif Extended
             </a>
             <div class="dl-submeta">
-              <span class="sync-latest-ver">v3.0.5-extended.3</span> • macOS arm64 • 4.0 MB ZIP<br />
-              <a href="https://github.com/hritsh/gta-saif-extended/releases/download/v3.0.5-extended.3/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+              <span class="sync-latest-ver">v3.0.5-extended.4</span> • macOS arm64 • 4.0 MB ZIP<br />
+              <a href="https://github.com/hritsh/gta-saif-extended/releases/download/v3.0.5-extended.4/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
               <a href="https://github.com/hritsh/gta-saif-extended/releases" target="_blank" rel="noopener">All Releases</a>
             </div>
             <div class="sha-box">
               <strong>SHA-256:</strong><br />
-              3aa26dee5685f3f4620589b69c3ec8503d01c6fcc7590ed54fa76de3adc99801
+              040cc4842f1ed4157c7972575cb2c6954a7648687ae58c4f480bf17f013406a5
             </div>
           </div>
         </section>
@@ -343,7 +357,7 @@ cmake -S . -B build -G Ninja &amp;&amp; ninja -C build saif-core
             <table class="kv-table">
               <tr><td>Fork Maintainer</td><td><a href="https://github.com/hritsh" target="_blank" rel="noopener">@hritsh</a></td></tr>
               <tr><td>Upstream Engine</td><td><a href="https://github.com/musa11971" target="_blank" rel="noopener">@musa11971</a> (Saif)</td></tr>
-              <tr><td>Version</td><td><span class="sync-latest-ver">v3.0.5-extended.3</span></td></tr>
+              <tr><td>Version</td><td><span class="sync-latest-ver">v3.0.5-extended.4</span></td></tr>
               <tr><td>Status</td><td>Experimental Pre-Release</td></tr>
               <tr><td>Platform</td><td>macOS 13+ Apple Silicon</td></tr>
               <tr><td>Bundle ID</td><td><code>io.github.hritsh.saif-eagle</code></td></tr>

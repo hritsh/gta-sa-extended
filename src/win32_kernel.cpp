@@ -605,6 +605,27 @@ API("kernel32", CreateFileA, 7) {
 API("kernel32", ReadFile, 5) {
   KObj* o = w32().get(rt.arg(0)); if (!o || o->fd < 0) { set_err(rt, 6); return 0; }
   uint32_t buf = rt.arg(1), n = rt.arg(2), rp = rt.arg(3), ov = rt.arg(4);
+  if (uint32_t end = rt.g.big_chunk_end(buf); end && n > 0 && uint64_t(buf) + n > end) {
+    static uint64_t blocked = 0;
+    blocked++;
+    if (blocked <= 5 || blocked % 100 == 0) {
+      off_t req_off = ov ? ((off_t)rt.g.at<uint32_t>(ov + 8) | ((off_t)rt.g.at<uint32_t>(ov + 12) << 32)) : lseek(o->fd, 0, SEEK_CUR);
+      fprintf(stderr, "[readfile] OVERRUN BLOCKED (#%llu): %s requested %u bytes into %x, chunk ends at %x (%llu bytes over), offset %lld\n",
+              (unsigned long long)blocked, o->path.c_str(), n, buf, end, (unsigned long long)(uint64_t(buf) + n - end), (long long)req_off);
+    }
+    if (static bool shown = false; !shown) {
+      shown = true;
+      uint32_t sp = rt.cpu().esp(); fprintf(stderr, "[readfile]   guest return addresses:");
+      for (int i = 0; i < 300; i++) { uint32_t v = rt.g.at<uint32_t>(sp + 4 * i); if (v >= 0x401000 && v < 0x857000) fprintf(stderr, " %x", v); }
+      uint32_t head = rt.g.at<uint32_t>(0x8e3ff0), ring = rt.g.at<uint32_t>(0x8e3fec), tab = rt.g.at<uint32_t>(0x8e3ffc);
+      if (ring > 0x400000 && tab > 0x400000) { uint32_t e = tab + 0x30 * rt.g.at<uint32_t>(ring + 4 * head); fprintf(stderr, "\n[readfile]   cdstream request %x:", e); for (int k = 0; k < 12; k++) fprintf(stderr, " %08x", rt.g.at<uint32_t>(e + 4 * k)); }
+      fprintf(stderr, "\n");
+    }
+    if (ov) { rt.g.at<uint32_t>(ov) = 0; rt.g.at<uint32_t>(ov + 4) = 0; if (KObj* e = w32().get(rt.g.at<uint32_t>(ov + 16))) e->signaled = true; }
+    if (rp) rt.g.at<uint32_t>(rp) = 0;
+    set_err(rt, 998);   // ERROR_NOACCESS: refuse to corrupt heap/DLLs past buffer end (CdStreamThread treats != ERROR_IO_PENDING as status 0xFE)
+    return 0;
+  }
   ssize_t r;
   static const bool alog = getenv("GTA_AUDIO_LOG") != nullptr;
   if (alog && o->path.find("/SFX/") != std::string::npos) {
@@ -650,7 +671,16 @@ API("kernel32", GetOverlappedResult, 4) {
 API("kernel32", WriteFile, 5) {
   uint32_t h = rt.arg(0);
   KObj* o = w32().get(h);
-  if (!o || o->fd < 0) { if (h >= 0x10 && h <= 0x12) { if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = rt.arg(2); return 1; } set_err(rt, 6); return 0; }
+  if (!o || o->fd < 0) {
+    if (h >= 0x10 && h <= 0x12) {
+      if (getenv("GTA_GUEST_CONSOLE") && rt.arg(1) && rt.arg(2)) {
+        fprintf(stderr, "[conA:%x] %.*s", h, int(rt.arg(2)), (const char*)rt.g.ptr(rt.arg(1))); fflush(stderr);
+      }
+      if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = rt.arg(2);
+      return 1;
+    }
+    set_err(rt, 6); return 0;
+  }
   ssize_t r = write(o->fd, rt.g.ptr(rt.arg(1)), rt.arg(2));
   if (r < 0) { set_err(rt, 5); return 0; }
   if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = r;

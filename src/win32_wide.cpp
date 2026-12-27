@@ -84,6 +84,16 @@ API("kernel32", GetFileAttributesExW, 3) {
   struct stat st{}; if (!host.empty()) stat(host.c_str(), &st);
   memset(rt.g.ptr(out), 0, 36);
   rt.g.at<uint32_t>(out) = dir ? 0x10 : 0x80;
+  auto put_ft = [&](uint32_t off, time_t sec, long nsec) {
+    uint64_t ft = (uint64_t(sec) + 11644473600ull) * 10000000ull + uint64_t(nsec) / 100ull;
+    rt.g.at<uint32_t>(out + off) = uint32_t(ft);
+    rt.g.at<uint32_t>(out + off + 4) = uint32_t(ft >> 32);
+  };
+  if (!host.empty()) {
+    put_ft(4, st.st_birthtimespec.tv_sec ? st.st_birthtimespec.tv_sec : st.st_mtimespec.tv_sec, st.st_birthtimespec.tv_sec ? st.st_birthtimespec.tv_nsec : st.st_mtimespec.tv_nsec);
+    put_ft(12, st.st_atimespec.tv_sec, st.st_atimespec.tv_nsec);
+    put_ft(20, st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec);
+  }
   rt.g.at<uint32_t>(out + 28) = uint64_t(st.st_size) >> 32; rt.g.at<uint32_t>(out + 32) = uint32_t(st.st_size);
   return 1;
 });
@@ -421,11 +431,29 @@ API("kernel32", GetCommandLineW, 0) {
 });
 API("kernel32", GetConsoleOutputCP, 0) { return ansi_codepage(); });
 API("kernel32", GetConsoleMode, 2) { set_err(rt, 6); return 0; });   // not a console: the CRT then writes with WriteFile
-API("kernel32", WriteConsoleW, 5) { if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = rt.arg(2); return 1; });
+API("kernel32", WriteConsoleW, 5) {
+  uint32_t buf = rt.arg(1), n = rt.arg(2);
+  if (getenv("GTA_GUEST_CONSOLE") && buf && n) {
+    std::string s;
+    for (uint32_t i = 0; i < n && i < 4096; i++) {
+      uint16_t c = rt.g.at<uint16_t>(buf + 2 * i);
+      if (c < 0x80) s += char(c); else s += '?';
+    }
+    fprintf(stderr, "[conW] %s", s.c_str()); fflush(stderr);
+  }
+  if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = n;
+  return 1;
+});
 API("kernel32", ReadConsoleW, 5) { if (rt.arg(3)) rt.g.at<uint32_t>(rt.arg(3)) = 0; return 0; });
 
 API("advapi32", SystemFunction036, 2) { arc4random_buf(rt.g.ptr(rt.arg(0)), rt.arg(1)); return 1; });   // RtlGenRandom
-API("kernel32", OutputDebugStringW, 1) { return 0; });
+API("kernel32", OutputDebugStringW, 1) {
+  if (getenv("GTA_GUEST_CONSOLE") && rt.arg(0)) {
+    std::string s = wide_str(rt, rt.arg(0));
+    fprintf(stderr, "[odsW] %s\n", s.c_str()); fflush(stderr);
+  }
+  return 0;
+});
 
 // ---- version checks (Saif reports Windows XP SP2: 5.1.2600, platform 2, service pack 2.0) ---------------------------------------------------
 static uint64_t ver_set_condition(uint64_t mask, uint32_t type, uint32_t cond) {

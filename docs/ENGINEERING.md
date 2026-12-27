@@ -103,3 +103,19 @@ Where an implementation is partial, stubbed, or uses a cooperative-scheduler wor
 - **Plugin & CRT Stability (`src/mods.cpp`, `src/win32_extra.cpp`):**
   - Enforced the singleplayer/RPC skip list inside runtime `mod_load_library` so dynamically loaded `discord-rpc.asi` is skipped cleanly instead of spawning dead Windows named-pipe IPC threads.
   - Added `kernel32!FlsGetValue2` alongside `FlsGetValue` for MSVC 2022 CRT probes.
+
+---
+
+## 9. HUD, Shadow & Streaming Stability Fixes (`v3.0.5-extended.4`)
+
+- **Project Eagle Lua HUD & Perspective Minimap (`src/win32_wide.cpp`):**
+  - Disassembling `SanViveLuaHudSA.asi` revealed it checks `std::filesystem::last_write_time("hud.lua")` against a zero-initialized timestamp before loading `hud.lua`. Because `kernel32!GetFileAttributesExW` previously zeroed all `FILETIME` fields, `last_write_time` always returned `0` and `hud.lua` never loaded while the plugin still suppressed GTA:SA's vanilla HUD and radar. Populating `ftCreationTime`, `ftLastAccessTime`, and `ftLastWriteTime` from `stat()` immediately restored the full Project Eagle HUD and perspective minimap.
+- **Metal Real-Time Ped Shadows & Stencil Fixes (`src/gfx_metal.mm`, `src/d3d9.cpp`):**
+  - `CShadowCamera` renders peds into a 128×128 `D3DFMT_X8R8G8B8` render target cleared to `0x00FFFFFF` and inverts it with `D3DBLEND_INVDESTCOLOR`. On D3D9, sampling an `X8R8G8B8` surface always yields alpha `1.0`; on Metal, `MTLPixelFormatBGRA8Unorm` retained alpha `0.0` in the inverted ped interior, causing `D3DRS_ALPHATESTENABLE` (`GREATER 0`) during the downsample/blur pass to discard the interior and leave a hollow 1-pixel outline. Creating a zero-copy `RGB1` swizzled `MTLTexture` view for sampling alpha-less render targets (`X8R8G8B8`, `X8B8G8R8`, `R5G6B5`, `X1R5G5B5`, `X4R4G4B4`) restores solid, soft-blurred ped shadows.
+  - Separated `D3DCLEAR_ZBUFFER` (`flags & 2`) and `D3DCLEAR_STENCIL` (`flags & 4`) load actions so stencil-only clears never wipe the depth buffer, and implemented `D3DRS_TWOSIDEDSTENCILMODE` / `D3DRS_CCW_STENCIL*` (`rs[185..189]`).
+- **Streaming `ReadFile` Heap-Overrun Guard (`src/win32_kernel.cpp`):**
+  - When streaming certain Carcer City / `GTA3.IMG` models (`206097`, `151884`, `150530`), `CdStreamThread` can pass a malformed sector count (308–422 MB) into the 93 MB streaming buffer (`0x26d10000`). On Windows, writing past the buffer into read-only/unmapped pages causes `ReadFile` to fail with `ERROR_NOACCESS`; on Saif's flat RWX guest arena, `pread()` previously overwrote 210+ MB of heap and loaded ASI DLLs (`SIGBUS`). Guarding `ReadFile` against `big_chunk_end(buf)` before reading returns `ERROR_NOACCESS` (`998`), which `CdStreamThread` (`0x406610`) handles cleanly as `STREAM_STATUS_ERROR` (`0xFE`) with zero memory corruption.
+- **ARM64 JIT for LuaJIT Hot Paths (`src/jit.cpp`, `src/a64.h`, `tests/a64_test.cpp`):**
+  - Added x87 `FISTTP` (`0xDB /1`, `0xDD /1`, `0xDF /1`), `PSRLQ`/`PSLLQ` (immediate), `MINSD`/`MAXSD`, and all 8 `CMPccSD` predicates (`138/138` `a64_test` encodings verified), cutting `SanViveLuaHudSA.asi` Unicorn fallbacks from `3.85M` to `~3.2k` (-99.9%) and host SSE2 helper calls from `2.94M` to `1.5k` (-99.95%).
+- **GUI Log Isolation (`src/main.cpp`):**
+  - Moved `log_start(save_dir)` after `launcher_run(game_dir)` in GUI mode so Finder/Dock launches of Project Eagle write logs into `~/Library/Application Support/saif-project-eagle/logs/`.

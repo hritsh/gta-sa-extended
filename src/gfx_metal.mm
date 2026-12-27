@@ -409,7 +409,7 @@ struct MetalGfx : Gfx {
   id<MTLRenderPipelineState> blit_pso = nil;
   id<MTLSamplerState> blit_smp = nil;
   uint32_t w = 0, h = 0;
-  bool pend_clear_c = false, pend_clear_d = false;
+  bool pend_clear_c = false, pend_clear_d = false, pend_clear_s = false;
   MTLClearColor pend_color{0, 0, 0, 1};
   double pend_z = 1.0;
   uint32_t pend_stencil = 0;
@@ -441,7 +441,7 @@ struct MetalGfx : Gfx {
 
   // Render targets. Key 0 = the backbuffer; otherwise the id of the render-target texture (or of a CreateRenderTarget surface).
   // The members color/depth/w/h/pend_* always describe the *current* target; set_target() swaps them.
-  struct Tgt { id<MTLTexture> color = nil, depth = nil; uint32_t w = 0, h = 0; bool pc = true, pd = true; MTLClearColor pcol{0, 0, 0, 1}; double pz = 1.0; uint32_t pst = 0; };
+  struct Tgt { id<MTLTexture> color = nil, sample = nil, depth = nil; uint32_t w = 0, h = 0; bool pc = true, pd = true, ps = true; MTLClearColor pcol{0, 0, 0, 1}; double pz = 1.0; uint32_t pst = 0; };
   std::unordered_map<uint32_t, Tgt> tgts;
   uint32_t cur_tgt = 0;
 
@@ -456,12 +456,20 @@ struct MetalGfx : Gfx {
     D3DObj& o = d3d_obj(key);
     t.w = std::max(o.width, 1u); t.h = std::max(o.height, 1u);
     MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:t.w height:t.h mipmapped:NO];
-    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead; d.storageMode = MTLStorageModePrivate;
+    bool no_alpha = (o.format == F_X8R8G8B8 || o.format == F_X8B8G8R8 || o.format == F_R5G6B5 || o.format == F_X1R5G5B5 || o.format == F_X4R4G4B4);
+    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead | (no_alpha ? MTLTextureUsagePixelFormatView : 0);
+    d.storageMode = MTLStorageModePrivate;
     t.color = [dev newTextureWithDescriptor:d];
+    if (no_alpha) {
+      MTLTextureSwizzleChannels sw = MTLTextureSwizzleChannelsMake(MTLTextureSwizzleRed, MTLTextureSwizzleGreen, MTLTextureSwizzleBlue, MTLTextureSwizzleOne);
+      t.sample = [t.color newTextureViewWithPixelFormat:MTLPixelFormatBGRA8Unorm textureType:MTLTextureType2D levels:NSMakeRange(0, 1) slices:NSMakeRange(0, 1) swizzle:sw];
+    } else {
+      t.sample = t.color;
+    }
     MTLTextureDescriptor* z = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float_Stencil8 width:t.w height:t.h mipmapped:NO];
     z.usage = MTLTextureUsageRenderTarget; z.storageMode = MTLStorageModePrivate;
     t.depth = [dev newTextureWithDescriptor:z];
-    t.pc = t.pd = true;
+    t.pc = t.pd = t.ps = true;
     {   // a render target sampled before anything rendered into it must read as transparent, not as uninitialised GPU memory
       id<MTLCommandBuffer> icb = [queue commandBuffer];
       MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -477,10 +485,10 @@ struct MetalGfx : Gfx {
     if (key == cur_tgt) return;
     end_pass();
     Tgt& c = tgts[cur_tgt];
-    c.pc = pend_clear_c; c.pd = pend_clear_d; c.pcol = pend_color; c.pz = pend_z; c.pst = pend_stencil;
+    c.pc = pend_clear_c; c.pd = pend_clear_d; c.ps = pend_clear_s; c.pcol = pend_color; c.pz = pend_z; c.pst = pend_stencil;
     Tgt* n = ensure_tgt(key);
     color = n->color; depth = n->depth; w = n->w; h = n->h;
-    pend_clear_c = n->pc; pend_clear_d = n->pd; pend_color = n->pcol; pend_z = n->pz; pend_stencil = n->pst;
+    pend_clear_c = n->pc; pend_clear_d = n->pd; pend_clear_s = n->ps; pend_color = n->pcol; pend_z = n->pz; pend_stencil = n->pst;
     cur_tgt = key;
   }
   static bool gpu_target(uint32_t id) {   // surfaces/textures that live on the GPU (backbuffer, render targets)
@@ -631,9 +639,9 @@ struct MetalGfx : Gfx {
     MTLTextureDescriptor* z = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float_Stencil8 width:W height:H mipmapped:NO];
     z.usage = MTLTextureUsageRenderTarget; z.storageMode = MTLStorageModePrivate;
     depth = [dev newTextureWithDescriptor:z];
-    pend_clear_c = pend_clear_d = true;
+    pend_clear_c = pend_clear_d = pend_clear_s = true;
     Tgt& bb = tgts[0];
-    bb.color = color; bb.depth = depth; bb.w = W; bb.h = H; bb.pc = bb.pd = true;
+    bb.color = color; bb.sample = color; bb.depth = depth; bb.w = W; bb.h = H; bb.pc = bb.pd = bb.ps = true;
     cur_tgt = 0;
   }
 
@@ -683,10 +691,10 @@ struct MetalGfx : Gfx {
     rp.colorAttachments[0].storeAction = MTLStoreActionStore;
     rp.depthAttachment.texture = depth; rp.stencilAttachment.texture = depth;
     rp.depthAttachment.loadAction = pend_clear_d ? MTLLoadActionClear : MTLLoadActionLoad;
-    rp.stencilAttachment.loadAction = pend_clear_d ? MTLLoadActionClear : MTLLoadActionLoad;
+    rp.stencilAttachment.loadAction = pend_clear_s ? MTLLoadActionClear : MTLLoadActionLoad;
     rp.depthAttachment.clearDepth = pend_z; rp.stencilAttachment.clearStencil = pend_stencil;
     rp.depthAttachment.storeAction = MTLStoreActionStore; rp.stencilAttachment.storeAction = MTLStoreActionStore;
-    pend_clear_c = pend_clear_d = false;
+    pend_clear_c = pend_clear_d = pend_clear_s = false;
     enc = [cb renderCommandEncoderWithDescriptor:rp];
     ec.valid = false;
     return enc;
@@ -697,7 +705,8 @@ struct MetalGfx : Gfx {
     @autoreleasepool {
       if (enc) end_pass();  // restart the pass so the load actions can clear
       if (flags & 1) { pend_clear_c = true; pend_color = MTLClearColorMake(((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0, (c >> 24) / 255.0); }
-      if (flags & 6) { pend_clear_d = true; pend_z = z; pend_stencil = stencil; }
+      if (flags & 2) { pend_clear_d = true; pend_z = z; }
+      if (flags & 4) { pend_clear_s = true; pend_stencil = stencil; }
       pass();
     }
   }
@@ -705,7 +714,7 @@ struct MetalGfx : Gfx {
   id<MTLTexture> get_texture(Runtime& rt, uint32_t id) {
     D3DObj& o = d3d_obj(id);
     if (o.kind != D3DObj::Texture) return nil;
-    if (o.is_rt) return ensure_tgt(id)->color;
+    if (o.is_rt) return ensure_tgt(id)->sample;
     Tex& t = textures[id];
     if (t.t && t.version == o.version) return t.t;
     if (o.lv.empty() || !o.lv[0].data) return nil;
@@ -773,7 +782,9 @@ struct MetalGfx : Gfx {
     return k;
   }
   static std::array<uint32_t, 16> dsskey(const D3DState& st) {
-    return {st.rs[7] != 0u, st.rs[14] != 0u, st.rs[23], st.rs[52] != 0u, st.rs[53], st.rs[54], st.rs[55], st.rs[56], st.rs[58], st.rs[59]};
+    bool ts = st.rs[52] && st.rs[185];
+    return {st.rs[7] != 0u, st.rs[14] != 0u, st.rs[23], st.rs[52] != 0u, st.rs[53], st.rs[54], st.rs[55], st.rs[56], st.rs[58], st.rs[59],
+            uint32_t(ts), ts ? st.rs[186] : 0u, ts ? st.rs[187] : 0u, ts ? st.rs[188] : 0u, ts ? st.rs[189] : 0u, 0u};
   }
   id<MTLSamplerState> get_sampler(const D3DState& st, int stage) {
     auto mode = [](uint32_t a) { return a == 2 ? MTLSamplerAddressModeMirrorRepeat : a == 3 || a == 5 ? MTLSamplerAddressModeClampToEdge : a == 4 ? MTLSamplerAddressModeClampToBorderColor : MTLSamplerAddressModeRepeat; };
@@ -831,7 +842,7 @@ struct MetalGfx : Gfx {
 
   id<MTLDepthStencilState> get_dss(const D3DState& st) {
     bool ztest = st.rs[7] != 0, zw = st.rs[14] != 0, sten = st.rs[52] != 0;
-    std::array<uint32_t, 16> key = {ztest, zw, st.rs[23], sten, st.rs[53], st.rs[54], st.rs[55], st.rs[56], st.rs[58], st.rs[59]};
+    std::array<uint32_t, 16> key = dsskey(st);
     auto it = dsss.find(key);
     if (it != dsss.end()) return it->second;
     MTLDepthStencilDescriptor* d = [MTLDepthStencilDescriptor new];
@@ -844,7 +855,18 @@ struct MetalGfx : Gfx {
       sd.depthStencilPassOperation = stencil_op(st.rs[55]);
       sd.stencilCompareFunction = (MTLCompareFunction)cmp_func(st.rs[56]);
       sd.readMask = st.rs[58]; sd.writeMask = st.rs[59];
-      d.frontFaceStencil = d.backFaceStencil = sd;
+      d.frontFaceStencil = sd;
+      if (st.rs[185]) {
+        MTLStencilDescriptor* bsd = [MTLStencilDescriptor new];
+        bsd.stencilFailureOperation = stencil_op(st.rs[186]);
+        bsd.depthFailureOperation = stencil_op(st.rs[187]);
+        bsd.depthStencilPassOperation = stencil_op(st.rs[188]);
+        bsd.stencilCompareFunction = (MTLCompareFunction)cmp_func(st.rs[189]);
+        bsd.readMask = st.rs[58]; bsd.writeMask = st.rs[59];
+        d.backFaceStencil = bsd;
+      } else {
+        d.backFaceStencil = sd;
+      }
     }
     id<MTLDepthStencilState> s = [dev newDepthStencilStateWithDescriptor:d];
     dsss[key] = s;

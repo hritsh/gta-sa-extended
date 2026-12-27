@@ -60,15 +60,15 @@ int main(int argc, char** argv) {
       if (!strncmp(argv[i], "--save-dir=", 11)) cli_save_dir = argv[i] + 11;
     }
   }
-  std::string save_dir = resolve_save_dir(home, game_dir, cli_save_dir);
+  std::string save_dir;
+  if (gui_mode) {
+    if (!launcher_run(game_dir)) return 0;
+    opt_from = argc;
+  }
+  save_dir = resolve_save_dir(home, game_dir, cli_save_dir);
   log_start(save_dir);
   analytics_start(save_dir);
-  atexit([] { analytics_close("exit", 0); });   // launcher quit, Cmd-Q, exit(); no-op if already closed
-  if (gui_mode) {
-    if (!launcher_run(game_dir)) { analytics_close("launcher_closed", 0); return 0; }
-    opt_from = argc;
-    save_dir = resolve_save_dir(home, game_dir, cli_save_dir);
-  }
+  atexit([] { analytics_close("exit", 0); });   // Cmd-Q, exit(); no-op if already closed
   log_game_info(game_dir);
   Runtime rt(game_dir, save_dir);
   std::string dev_sock = getenv("GTA_DEV_SOCKET") ? getenv("GTA_DEV_SOCKET") : "";   // dev control server, see docs/DEBUGGING.md

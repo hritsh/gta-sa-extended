@@ -131,6 +131,7 @@ class A64 {
   void madd(int rd, int rn, int rm, int ra, bool x = false) { emit((x ? 1u << 31 : 0) | 0x1B000000 | (rm << 16) | (ra << 10) | (rn << 5) | rd); }
   void msub(int rd, int rn, int rm, int ra, bool x = false) { emit((x ? 1u << 31 : 0) | 0x1B008000 | (rm << 16) | (ra << 10) | (rn << 5) | rd); }
   void lsr_x(int rd, int rn, int sh) { emit(0xD3400000 | (sh << 16) | (63 << 10) | (rn << 5) | rd); }
+  void lsl_x(int rd, int rn, int sh) { emit(0xD3400000 | (((64 - sh) & 63) << 16) | ((63 - sh) << 10) | (rn << 5) | rd); }
   void umull(int rd, int rn, int rm) { emit(0x9BA07C00 | (rm << 16) | (rn << 5) | rd); }   // X = W*W
   void smull(int rd, int rn, int rm) { emit(0x9B207C00 | (rm << 16) | (rn << 5) | rd); }
   void udiv(int rd, int rn, int rm, bool x = false) { emit((x ? 1u << 31 : 0) | 0x1AC00800 | (rm << 16) | (rn << 5) | rd); }
@@ -143,6 +144,7 @@ class A64 {
   void csinc(int rd, int rn, int rm, Cond c) { emit(0x1A800400 | (rm << 16) | (c << 12) | (rn << 5) | rd); }
   void cset(int rd, Cond c) { csinc(rd, 31, 31, invert(c)); }
   void csetm(int rd, Cond c) { emit(0x5A800000 | (31 << 16) | (invert(c) << 12) | (31 << 5) | rd); }  // csinv rd, wzr, wzr, !c
+  void csetm_x(int rd, Cond c) { emit(0xDA800000 | (31 << 16) | (invert(c) << 12) | (31 << 5) | rd); }  // csinv xd, xzr, xzr, !c
   void mrs_nzcv(int rt) { emit(0xD53B4200 | rt); }
   void msr_nzcv(int rt) { emit(0xD51B4200 | rt); }
   void cfinv() { emit(0xD500401F); }
