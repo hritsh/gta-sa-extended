@@ -1,4 +1,4 @@
-// Modified 2026-12-27 (gta-sa-extended fork): add ANSI IDirectInput8A gamepad/joystick support via SDL3.
+// Modified 2026-12-27 (gta-saif-extended fork): add ANSI IDirectInput8A gamepad/joystick support via SDL3.
 // dinput8: keyboard + mouse + SDL3 gamepad/joystick devices. Keyboard/mouse state comes from the input layer.
 #include <SDL3/SDL.h>
 

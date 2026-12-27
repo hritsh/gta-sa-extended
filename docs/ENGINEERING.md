@@ -1,4 +1,4 @@
-# Engineering Notes — GTA SA Extended Fork Additions
+# Engineering Notes — GTA SAif Extended Fork Additions
 
 This document details the runtime modifications added on top of upstream [Saif Runtime](https://github.com/saif-runtime/saif-runtime) (`v3.0.5`, commit `cae7049`) to support **Project Eagle v1.3** and **`Project2DFX 2026-12-12`** on Apple Silicon.
 
@@ -91,3 +91,15 @@ Where an implementation is partial, stubbed, or uses a cooperative-scheduler wor
   - Implemented `IDirectInput8A::EnumDevices`, `CreateDevice`, `EnumObjects`, `GetCapabilities`, `GetProperty`/`SetProperty`, and `GetDeviceState` (`DIJOYSTATE`/`DIJOYSTATE2`) on top of SDL3 `SDL_Gamepad` and `SDL_Joystick`, mapping standard dual-stick layouts (`LX/LY → X/Y`, `RX/RY → Z/Rz`, triggers → `Rx/Ry` + digital buttons 12/13, D-Pad → `rgdwPOV[0]`).
 - **Launcher Profile Management (`src/launcher.mm`):**
   - Added a persistent recent-folders dropdown (`RecentGameDirectories`) for one-click switching between Vanilla GTA:SA and Project Eagle, plus a persistent ProMotion VSync toggle (`EnableVsync` → `GTA_VSYNC=1`).
+
+---
+
+## 8. Phase 3 Performance & Stability (`v3.0.5-extended.3`)
+
+- **Inlined CriticalSection & Thread-ID Intrinsics (`src/jit.cpp`):**
+  - Extended `api_intrinsic` to emit direct ARM64 code for `kernel32!GetCurrentThreadId` (`TEB+0x24`), `kernel32!LeaveCriticalSection` (lock-free single-host-thread decrement + clear without touching `NZCV`), and `kernel32!EnterCriticalSection` (uncontended fast path checking `owner == 0 || owner == me`, falling back to the blocking Win32 thunk only when contended). Eliminated 2.6M+ Win32 thunk exits per run.
+- **Additional JIT Coverage (`src/jit.cpp`):**
+  - Added `STD`, bidirectional `DF` support in `jit_repne_scasb` / `jit_repe_cmpsb`, `REPE CMPSD`, `FNSTENV`/`FLDENV`, `PBLENDVB`, and `LFENCE`/`SFENCE`/`MFENCE`. Reduced total Project Eagle Unicorn fallbacks by **97.1%** (`271,719 → 8,002`; ~2.2 fallbacks/frame during live gameplay + map GPS routing, peaking at **116.8 FPS** with ProMotion VSync).
+- **Plugin & CRT Stability (`src/mods.cpp`, `src/win32_extra.cpp`):**
+  - Enforced the singleplayer/RPC skip list inside runtime `mod_load_library` so dynamically loaded `discord-rpc.asi` is skipped cleanly instead of spawning dead Windows named-pipe IPC threads.
+  - Added `kernel32!FlsGetValue2` alongside `FlsGetValue` for MSVC 2022 CRT probes.

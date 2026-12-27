@@ -1,4 +1,4 @@
-// Modified 2026-12-26 (gta-sa-extended fork): automatic per-profile overlay isolation and CLI flags (--allow-all-mods, --vsync, --save-dir).
+// Modified 2026-12-26 (gta-saif-extended fork): automatic per-profile overlay isolation and CLI flags (--allow-all-mods, --vsync, --save-dir).
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>

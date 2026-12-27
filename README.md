@@ -2,11 +2,11 @@
 
 <img src="docs/icon.png" width="96" alt="a palm tree at sunset in pixel art">
 
-# gta sa extended
+# gta saif extended
 
 project eagle, a mod that puts 20 cities in gta san andreas, running natively on apple silicon macs.
 
-**[download](https://hritsh.github.io/gta-sa-extended/)** | [releases](https://github.com/hritsh/gta-sa-extended/releases) | [how it works](docs/ENGINEERING.md)
+**[download](https://hritsh.github.io/gta-saif-extended/)** | [releases](https://github.com/hritsh/gta-saif-extended/releases) | [how it works](docs/ENGINEERING.md)
 
 </div>
 
@@ -30,7 +30,7 @@ there are **no game files** in here. you need your own copy of gta san andreas a
 
 - **project eagle v1.3**, with all 21 of its singleplayer plugins
 - **project2dfx**, which crashed in saif because of how it reported free memory. sent back upstream as [#34](https://github.com/saif-runtime/saif-runtime/pull/34)
-- **native `pushad`/`popad`, `xadd`, `cmpxchg`, `bt`/`bts`/`btr`/`btc`, `movlps`/`movhps`, `pmovmskb`, `pshuflw`, and fast `pcmpestri`/`pcmpistri`.** cuts live project eagle unicorn fallbacks by over 90% and brings it from about 62 fps up to **~92 fps** average
+- **native `pushad`/`popad`, `xadd`, `cmpxchg`, `bt`/`bts`/`btr`/`btc`, `movlps`/`movhps`, `pmovmskb`, `pshuflw`, `fnstenv`/`fldenv`, `repe cmpsd`, fast `pcmpestri`/`pcmpistri`, and inlined `EnterCriticalSection`/`LeaveCriticalSection`.** cuts project eagle unicorn fallbacks by 97% (down to ~2 per frame) and lifts it from ~62 fps up to **~78–92 fps** avg (peaking at **117 fps** with vsync)
 - **the `texldd` shader instruction** and **`D3DBLEND_BLENDFACTOR` / separate alpha blending** in metal
 - **windows threadpool calls**, so putting a waypoint on the map doesn't crash the game
 - **native macos gamepad support** via sdl3 in ansi `IDirectInput8A` (dualsense, xbox, switch pro, usb joysticks)
@@ -46,18 +46,18 @@ on a 14" macbook pro with an m1 pro and 16gb of ram:
 | --- | ---: | ---: | ---: |
 | san andreas, no mods, limiter off (official saif) | 131 | 83% | 300 mb |
 | san andreas with all 5 supported mods, vsync | 120 | 46% | 367 mb |
-| project eagle (`v3.0.5-extended.2`, vsync) | ~92 avg (55–110) | 94% | 565–1025 mb |
+| project eagle (`v3.0.5-extended.3`, vsync) | ~78–92 avg (54–117) | 94–97% | 556–1036 mb |
 
-these are from short test runs on my own mac (11.6 ms avg frame time, zero crashes across multi-minute streaming runs). i haven't tried other macs or multi-hour sessions yet.
+these are from live gameplay & map-gps stress runs on my own mac (11.6–13.7 ms avg frame time, zero crashes). i haven't tried other macs or multi-hour sessions yet.
 
 ## setup
 
 you need an apple silicon mac on macos 13 or later, and a windows copy of gta san andreas v1.0 us (`gta_sa.exe`, 14,383,616 bytes).
 
-1. download the zip from [releases](https://github.com/hritsh/gta-sa-extended/releases) and move `GTA SA Extended.app` to `/Applications`
+1. download the zip from [releases](https://github.com/hritsh/gta-saif-extended/releases) and move `GTA SAif Extended.app` to `/Applications`
 2. it isn't notarized, so clear the quarantine flag once:
    ```zsh
-   xattr -dr com.apple.quarantine "/Applications/GTA SA Extended.app"
+   xattr -dr com.apple.quarantine "/Applications/GTA SAif Extended.app"
    ```
 3. open it and pick your game folder
    - **normal san andreas:** leave **allow unlisted plugins** off
@@ -78,8 +78,8 @@ it won't replace the official `Saif.app`, you can have both.
 ## building it
 
 ```zsh
-git clone https://github.com/hritsh/gta-sa-extended.git
-cd gta-sa-extended
+git clone https://github.com/hritsh/gta-saif-extended.git
+cd gta-saif-extended
 cmake -S . -B build -G Ninja
 ninja -C build saif-core
 
@@ -96,6 +96,18 @@ ninja -C build saif-core
 ## changelog
 
 <!-- CHANGELOG:START -->
+### `v3.0.5-extended.3` (2026-12-27)
+**Changed**
+- **Renamed to GTA SAif Extended (`hritsh/gta-saif-extended`):** Updated app display name (`GTA SAif Extended.app`), GitHub repository, and GitHub Pages portal (`https://hritsh.github.io/gta-saif-extended/`). Bundle ID (`io.github.hritsh.saif-eagle`) and save paths remain unchanged so existing saves and launcher preferences carry over automatically.
+
+**Added**
+- **Inlined CriticalSection & Thread-ID JIT intrinsics:** Emitted fast-path ARM64 code directly inside `api_intrinsic` for `kernel32!EnterCriticalSection` (with contended fallback to the Win32 blocking thunk), `kernel32!LeaveCriticalSection`, and `kernel32!GetCurrentThreadId`, eliminating 2.6M+ Win32 thunk exits per session.
+- **Additional JIT string, x87, and SIMD coverage:** Added `STD`, bidirectional `DF` support in `REPNE SCASB`/`REPE CMPSB`, `REPE CMPSD`, `FNSTENV`/`FLDENV`, `PBLENDVB`, and `LFENCE`/`SFENCE`/`MFENCE`, cutting total Project Eagle Unicorn fallbacks by **97%** (271.7k → 8.0k; ~2.2 fallbacks/frame in live gameplay, peaking at **116.8 FPS** with ProMotion VSync).
+- **`kernel32!FlsGetValue2`:** Implemented Windows 11/MSVC CRT `FlsGetValue2` alongside `FlsGetValue` so modern CRT probes succeed cleanly.
+
+**Fixed**
+- **Runtime `discord-rpc.asi` skip:** Enforced the singleplayer/RPC skip list inside runtime `mod_load_library` (`LoadLibraryA`/`W`) so dynamically loaded `discord-rpc.asi` no longer spawns dead Windows named-pipe IPC threads mid-gameplay.
+
 ### `v3.0.5-extended.2` (2026-12-27)
 **Added**
 - **Expanded ARM64 JIT & SSE4.2 coverage:** Native ARM64 emission for `XADD` (with live flags), `CMPXCHG` (8/16/32-bit), `BT`/`BTS`/`BTR`/`BTC` (register & signed memory offsets), `MOVLPS`/`MOVLPD`/`MOVHPS`/`MOVHPD`, SWAR `PMOVMSKB`, NEON `PSHUFLW`/`PSHUFHW`, plus host-accelerated `PCMPESTRI`/`PCMPISTRI`, `PSHUFB`, `PMINUD`, and `PMAXUD`. Cuts live Project Eagle gameplay Unicorn fallbacks by 93% (244.6k → 17.4k) and lifts steady M1 Pro gameplay with `--vsync` to **~92 FPS average** (55–110 FPS, 11.6 ms avg).
@@ -118,7 +130,7 @@ ninja -C build saif-core
 - **Metal `D3DSIO_TEXLDD` shader translation:** Implemented D3D9 Shader Model 3.0 opcode `93` (`gradient2d` / `gradientcube`), eliminating untranslated pixel shader warnings (`ps 551`, `ps 533`).
 - **Automatic profile & save isolation:** Project Eagle directories automatically use `~/Library/Application Support/saif-project-eagle/` while vanilla GTA:SA stays in `~/Library/Application Support/saif/`.
 - **Expanded guest heap & DLL loader compatibility:** Expanded overflow guest heap to 1.45 GB total, added UCRT forwarding, `ntdll!LdrRegisterDllNotification` dispatch, deferred post-CRT `DllMain` execution, GDI+ flat API stubs, and minimal PE headers for synthetic HLE module handles.
-- **Retro GTA-modding GitHub Pages site:** Added static portal at `https://hritsh.github.io/gta-sa-extended/` with direct release download, screenshot lightbox, setup guide, and auto-synced changelog.
+- **Retro GTA-modding GitHub Pages site:** Added static portal at `https://hritsh.github.io/gta-saif-extended/` with direct release download, screenshot lightbox, setup guide, and auto-synced changelog.
 
 **Fixed**
 - **`Project2DFX 2026-12-12` (`III.VC.SA.LimitAdjuster.asi`) crash:** Updated `VirtualQuery` to report the unallocated VM arena tail as `MEM_FREE` so SafetyHook allocates trampolines on the first probe (submitted upstream as [saif-runtime#34](https://github.com/saif-runtime/saif-runtime/pull/34)).
